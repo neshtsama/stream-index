@@ -353,12 +353,24 @@
         }
 
         try {
-            const res = await fetch(`${SUPABASE_PROJECT_URL}/rest/v1/streaming_servers?is_active=eq.true&order=id.asc`, {
-                headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${SUPABASE_ANON_KEY}` }
-            });
+            // Don't let a slow network hold up the player: give up after 4 seconds and use the built-in list.
+            const ctl = new AbortController();
+            const timer = setTimeout(() => ctl.abort(), 4000);
+            let res;
+            try {
+                res = await fetch(`${SUPABASE_PROJECT_URL}/rest/v1/streaming_servers?is_active=eq.true&order=id.asc`, {
+                    headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${SUPABASE_ANON_KEY}` },
+                    signal: ctl.signal
+                });
+            } finally { clearTimeout(timer); }
             if (res.ok) {
                 const data = await res.json();
-                if (data && data.length > 0) SERVERS = data;
+                // Accept only known server ids with a plain hostname (no paths, ports or odd characters).
+                const hostOk = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
+                const clean = Array.isArray(data) ? data.filter(s => s && Number.isInteger(s.id) && s.id >= 1 && s.id <= 4 &&
+                    typeof s.label === 'string' && typeof s.domain === 'string' && hostOk.test(s.domain))
+                    .map(s => ({ id: s.id, label: s.label.slice(0, 60), domain: s.domain.toLowerCase() })) : [];
+                if (clean.length > 0) SERVERS = clean;
             }
         } catch (e) {
             console.warn("Failed to fetch remote servers, using fallback.");
