@@ -1,0 +1,30 @@
+{
+  "name": "streamindex-backend",
+  "version": "1.0.0",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.5.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/core": "^8.5.3",
+    "@capacitor/filesystem": "^8.1.4",
+    "@capawesome/capacitor-background-task": "^8.0.3",
+    "cors": "^2.8.6",
+    "express": "^4.21.2",
+    "playwright": "^1.63.0"
+  },
+  "description": "Accounts, watch progress, and bookmarks/watch-later for the StreamIndex frontend. Three tables, three route files, one job each:",
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@capacitor/cli": "^8.4.3"
+  }
+}

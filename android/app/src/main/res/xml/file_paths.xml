@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Narrowed from the Capacitor template (path="." exposed all of external storage and the whole cache).
+     Nothing in the app currently hands out content:// links, so this only needs to be a valid, minimal file. -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="shared_cache" path="shared/" />
+</paths>

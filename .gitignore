@@ -1,0 +1,12 @@
+node_modules/
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+.idea/
+android/local.properties
+android/app/src/main/assets/public/
+*.apk
+*.zip
+.env
+.env.*

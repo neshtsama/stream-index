@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>My Downloads · StreamIndex</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <script type="module">
+        import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+        const IS_NATIVE_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+        window.supabase = createClient('https://iqmxvknctktpriijalic.supabase.co', 'sb_publishable_IXicSQIcfL_yhFUgRH8Qfg_3qwmqqML', {
+            auth: {
+                flowType: 'pkce',
+                detectSessionInUrl: !IS_NATIVE_APP,
+                persistSession: true,
+                autoRefreshToken: true
+            }
+        });
+    </script>
+    <style>
+    :root {
+        --bg-dark: #0b0c0f;
+        --bg-card: #14161b;
+        --primary: #f20d24;
+        --text-main: #f5f6f8;
+        --text-sub: #a9adba;
+        --accent: #46d369;
+        --warn: #f5c518;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+        font-size: 14px;
+        color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+        font-family: 'Inter', sans-serif;
+        background: radial-gradient(ellipse at 50% -18%, rgba(44,48,61,.25), transparent 52%), var(--bg-dark);
+        color: var(--text-main);
+        padding-top: calc(56px + env(safe-area-inset-top, 0px));
+        line-height: 1.45;
+    }
+    a { text-decoration: none; color: inherit; }
+
+    header {
+        position: fixed; top: 0; left: 0; width: 100%; 
+        height: calc(56px + env(safe-area-inset-top, 0px));
+        padding-top: env(safe-area-inset-top, 0px);
+        background: rgba(8,9,12,.94);
+        border-bottom: 1px solid rgba(255,255,255,.06);
+        backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+        display: flex; align-items: center; padding-inline: clamp(14px, 4vw, 48px); z-index: 1000;
+        gap: 12px;
+    }
+    .logo { font-size: 1.2rem; font-weight: 700; color: var(--primary); letter-spacing: -.045em; }
+    .logo span { color: var(--text-main); }
+    .header-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+    .back-link { color: var(--text-sub); font-size: 0.85rem; padding: 6px 10px; border-radius: 8px; transition: color .18s ease, background .18s ease; }
+    .back-link:hover { color: var(--text-main); background: rgba(255,255,255,.055); }
+
+    .user-auth-btn {
+        padding: 6px 14px; font-size: 0.8rem; font-weight: 600; border-radius: 8px;
+        background: var(--primary); color: #fff; border: none; cursor: pointer;
+        transition: filter 0.18s ease;
+    }
+    .user-auth-btn:hover { filter: brightness(1.1); }
+    .user-pill {
+        display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.08);
+        padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; color: var(--text-main);
+    }
+
+    main { max-width: 1200px; margin: 0 auto; padding: 20px clamp(14px, 4vw, 48px); }
+
+    /* GUEST BANNER */
+    #guest-notice-banner {
+        background: linear-gradient(135deg, rgba(245,197,24,.12), rgba(20,22,27,.96));
+        border: 1px solid rgba(245,197,24,.4);
+        padding: 16px; border-radius: 12px; margin-bottom: 20px; display: none;
+    }
+    .gn-title { font-size: 0.95rem; font-weight: 700; color: var(--warn); margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+    .gn-desc { font-size: 0.82rem; color: var(--text-sub); margin-bottom: 12px; line-height: 1.4; }
+    .gn-btn {
+        padding: 7px 16px; font-size: 0.8rem; font-weight: 600; border-radius: 8px;
+        background: var(--warn); color: #000; border: none; cursor: pointer; transition: opacity .18s;
+    }
+    .gn-btn:hover { opacity: 0.9; }
+
+    .header-wrap { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; gap: 10px; }
+    h1 { font-size: 1.35rem; letter-spacing: -.03em; line-height: 1.2; }
+
+    .header-actions { display: flex; gap: 8px; align-items: center; }
+    .action-btn { padding: 6px 12px; font-size: 0.8rem; font-weight: 600; border-radius: 8px; background: #191b22; border: 1px solid rgba(255,255,255,.1); color: var(--text-main); cursor: pointer; transition: background .18s ease, border-color .18s ease; }
+    .action-btn:hover { background: #20232a; }
+    .action-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+    /* LIVE DOWNLOAD BANNER */
+    #active-download-banner {
+        background: linear-gradient(135deg, rgba(70,211,105,.09), rgba(20,22,27,.96) 66%);
+        border: 1px solid rgba(70,211,105,.42);
+        padding: 14px; border-radius: 12px; margin-bottom: 20px; display: none;
+    }
+    .ad-title { font-size: 0.85rem; font-weight: 600; margin-bottom: 8px; color: var(--accent); }
+    .progress-track { width: 100%; height: 6px; background: rgba(255,255,255,.10); border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--accent); transition: width 0.3s ease; border-radius: inherit; }
+    .ad-actions { display: flex; gap: 8px; margin-top: 10px; }
+    .ad-actions button { min-height: 32px; padding: 6px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,.16); background: var(--primary); color: #fff; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+    .ad-actions button.ad-cancel { background: transparent; color: #e4e6ec; }
+    .ad-actions button:disabled { opacity: .5; cursor: default; }
+
+    /* VIEW TOGGLE BUTTONS */
+    .view-toggle { display: flex; gap: 6px; }
+    .view-btn { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; background: #14161b; color: var(--text-sub); border: 1px solid rgba(255,255,255,.09); border-radius: 8px; cursor: pointer; transition: color .18s ease, background .18s ease, border-color .18s ease; }
+    .view-btn:hover { background: #20232a; color: var(--text-main); }
+    .view-btn.active { color: #fff; background: rgba(242,13,36,.14); border-color: rgba(242,13,36,.70); }
+
+    /* GRID & LIST LAYOUTS */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(95px, 1fr)); gap: 10px; }
+    .card {
+        background: #12141a; border-radius: 10px; border: 1px solid rgba(255,255,255,.075);
+        box-shadow: 0 4px 12px rgba(0,0,0,.12); overflow: hidden; cursor: pointer; position: relative;
+        transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+    }
+    .card { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    .card:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.18); box-shadow: 0 8px 20px rgba(0,0,0,.28); }
+    .card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; background: #191b22; display: block; }
+    .card-info { padding: 6px 8px; }
+    .card-title { font-size: 0.75rem; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-sub { font-size: 0.65rem; color: #969baa; margin-top: 2px; }
+    .folder-badge { position: absolute; top: 6px; right: 6px; background: rgba(8,9,12,.88); color: var(--accent); padding: 3px 6px; border-radius: 999px; font-size: 0.6rem; font-weight: bold; border: 1px solid var(--accent); }
+
+    /* SELECTION CHECKBOX OVERLAY */
+    .select-checkbox { position: absolute; top: 8px; left: 8px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 10; }
+    .card.selected .select-checkbox { background: var(--primary); border-color: var(--primary); }
+    .card.selected .select-checkbox::after { content: '✓'; color: #fff; font-size: 11px; font-weight: bold; }
+    .select-mode .select-checkbox { display: flex; }
+
+    .card-del { margin-top: 6px; width: 100%; padding: 5px 0; border-radius: 6px; border: 1px solid rgba(255,255,255,.16); background: transparent; color: #e4e6ec; font-size: 0.7rem; cursor: pointer; }
+    .card-del:hover { background: rgba(242,13,36,.14); border-color: var(--primary); }
+
+    .grid.list { grid-template-columns: 1fr; gap: 8px; }
+    .grid.list .card { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 10px; }
+    .grid.list .card:hover { transform: none; }
+    .grid.list .card img { width: 44px; flex: 0 0 44px; border-radius: 6px; }
+    .grid.list .card-info { flex: 1; min-width: 0; padding: 0; }
+    .grid.list .folder-badge { position: static; order: 3; flex: 0 0 auto; }
+    .grid.list .card-del { width: auto; padding: 5px 12px; }
+    .grid.list .select-checkbox { position: static; margin-right: 4px; }
+
+    /* FLOATING BATCH ACTION BAR */
+    #batch-bar {
+        position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(100px);
+        background: #17191f; border: 1px solid rgba(255,255,255,.15); padding: 10px 18px;
+        border-radius: 12px; display: flex; align-items: center; gap: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+        transition: transform 0.25s ease; z-index: 3000;
+    }
+    #batch-bar.show { transform: translateX(-50%) translateY(0); }
+    #batch-bar button { padding: 6px 14px; border-radius: 8px; border: none; font-weight: 600; font-size: 0.8rem; cursor: pointer; }
+    .btn-batch-del { background: var(--primary); color: #fff; }
+    .btn-batch-cancel { background: transparent; color: var(--text-sub); }
+
+    /* EPISODE DRAWER WITH SAFE AREA PADDING */
+    #episode-drawer { 
+        position: fixed; inset: 0; background: rgba(8,9,12,.97); z-index: 2000; 
+        padding: calc(20px + env(safe-area-inset-top, 0px)) clamp(16px,4vw,48px) 20px; 
+        overflow-y: auto; display: none; backdrop-filter: blur(10px); 
+    }
+    .drawer-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,.08); }
+    .drawer-head h2 { font-size: 1.3rem; letter-spacing: -.03em; }
+    .close-drawer { width: 36px; height: 36px; border-radius: 8px; background: #191b22; border: none; color: #fff; font-size: 1.5rem; cursor: pointer; line-height: 1; transition: background .18s ease, color .18s ease; }
+    .close-drawer:hover { background: rgba(242,13,36,.15); color: var(--primary); }
+
+    .ep-list { display: flex; flex-direction: column; gap: 8px; max-width: 800px; margin: 0 auto; }
+    .ep-item { display: flex; justify-content: space-between; align-items: center; background: #14161b; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.07); flex-wrap: wrap; gap: 10px; }
+    .ep-info { font-weight: 600; font-size: 0.88rem; }
+    .ep-quality { color: var(--text-sub); font-size: 0.75rem; margin-left: 6px; font-weight: 400; background: #252833; padding: 2px 6px; border-radius: 999px; }
+
+    .ep-actions { display: flex; gap: 8px; }
+    .ep-actions button { min-height: 36px; padding: 6px 14px; border-radius: 8px; background: var(--primary); color: #fff; border: none; font-weight: 600; font-size: 0.8rem; cursor: pointer; transition: transform .18s ease, filter .18s ease; }
+    .ep-actions button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .ep-actions .del-btn { background: transparent; color: #e4e6ec; border: 1px solid rgba(255,255,255,.16); }
+    .ep-actions .del-btn:hover { background: rgba(242,13,36,.14); border-color: var(--primary); }
+
+    .empty { max-width: 360px; margin: 48px auto 0; padding: 20px; border: 1px dashed rgba(255,255,255,.13); border-radius: 12px; color: #a3a8b5; font-size: 0.85rem; line-height: 1.5; text-align: center; }
+    .toast { position: fixed; bottom: 16px; right: 16px; background: #17191f; border-left: 4px solid var(--primary); padding: 10px 16px; border-radius: 8px; box-shadow: 0 5px 15px rgba(0,0,0,0.5); transform: translateY(120px); transition: transform 0.25s ease-out; z-index: 9000; font-size: 0.8rem; }
+    .toast.show { transform: translateY(0); }
+
+    /* AUTH MODAL STYLES */
+    .auth-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: none; align-items: center; justify-content: center; z-index: 3500; backdrop-filter: blur(8px); }
+    .auth-overlay.active { display: flex; }
+    .auth-card { background: var(--bg-card); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; width: 92%; max-width: 400px; padding: 2rem; position: relative; max-height: 90vh; overflow-y: auto; }
+    .auth-close { position: absolute; top: 12px; right: 14px; background: none; border: none; color: var(--text-sub); font-size: 1.5rem; cursor: pointer; line-height: 1; }
+    .auth-close:hover { color: var(--text-main); }
+    .auth-title { font-size: 1.4rem; margin-bottom: 0.25rem; font-weight: 700; }
+    .auth-sub { color: var(--text-sub); font-size: 0.85rem; margin-bottom: 1.25rem; }
+    .auth-field { margin-bottom: 1rem; }
+    .auth-field label { display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 6px; }
+    .auth-field input { width: 100%; height: 42px; background: var(--bg-dark); border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; color: var(--text-main); padding: 0 12px; font: inherit; }
+    .auth-field input:focus { outline: none; border-color: var(--primary); }
+    .auth-error { color: #ff6b6b; font-size: 0.8rem; min-height: 1.2rem; margin-bottom: 0.5rem; }
+    .auth-submit-btn { width: 100%; height: 42px; background: var(--primary); color: #fff; border: none; border-radius: 8px; font-weight: 600; font-size: 0.9rem; cursor: pointer; transition: filter .18s; }
+    .auth-submit-btn:hover { filter: brightness(1.1); }
+    .auth-switch { margin-top: 1rem; font-size: 0.85rem; color: var(--text-sub); text-align: center; }
+    .auth-switch a { color: var(--text-main); text-decoration: underline; cursor: pointer; }
+
+    @media (max-width: 600px) {
+        body { padding-top: calc(56px + env(safe-area-inset-top, 0px)); }
+        header { padding-inline: 14px; }
+        main { padding: 16px 10px; }
+        .header-wrap { margin-bottom: 14px; }
+        .grid { grid-template-columns: repeat(auto-fill, minmax(95px, 1fr)); gap: 8px; }
+        .card-info { padding: 5px; }
+        .card-title { font-size: .72rem; }
+        .card-sub { font-size: .62rem; }
+        .card:hover { transform: none; }
+        .grid.list .card { gap: 10px; padding: 6px; }
+        .grid.list .card img { width: 44px; flex-basis: 44px; }
+        .ep-item { align-items: flex-start; }
+        .ep-actions { width: 100%; }
+        .ep-actions button { flex: 1; }
+        .toast { left: 14px; right: 14px; bottom: 14px; text-align: center; }
+    }
+</style>
+</head>
+<body>
+
+<header>
+    <a class="logo" href="index.html">Stream<span>Index</span></a>
+    <div class="header-right">
+        <div id="user-header-area">
+            <button type="button" class="user-auth-btn" onclick="openAuthModal()">Sign In</button>
+        </div>
+        <a class="back-link" href="index.html">← Back</a>
+    </div>
+</header>
+
+<main>
+    <!-- GUEST NOTICE BANNER -->
+    <div id="guest-notice-banner">
+        <div class="gn-title">🔒 Guest Mode — Restricted Downloads Access</div>
+        <div class="gn-desc">Offline downloads, background downloading, and offline playback are restricted to registered accounts. Sign in to unlock full download capability.</div>
+        <button type="button" class="gn-btn" onclick="openAuthModal()">Sign In / Create Account</button>
+    </div>
+
+    <!-- ACTIVE DOWNLOAD BANNER -->
+    <div id="active-download-banner">
+        <div class="ad-title" id="ad-text">Downloading...</div>
+        <div class="progress-track"><div class="progress-fill" id="ad-fill" style="width: 0%"></div></div>
+        <div class="ad-actions">
+            <button type="button" id="ad-toggle">Pause</button>
+            <button type="button" id="ad-cancel" class="ad-cancel">Cancel</button>
+        </div>
+    </div>
+
+    <div class="header-wrap">
+        <h1>My Downloads</h1>
+        <div class="header-actions">
+            <button type="button" class="action-btn" id="select-toggle-btn" onclick="toggleSelectMode()">Select</button>
+            <div class="view-toggle" role="group" aria-label="Layout">
+                <button type="button" class="view-btn" id="view-grid" aria-label="Grid layout" aria-pressed="true" title="Grid">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+                </button>
+                <button type="button" class="view-btn" id="view-list" aria-label="List layout" aria-pressed="false" title="List">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="9" y1="6" x2="21" y2="6"></line><line x1="9" y1="12" x2="21" y2="12"></line><line x1="9" y1="18" x2="21" y2="18"></line><circle cx="4" cy="6" r="1"></circle><circle cx="4" cy="12" r="1"></circle><circle cx="4" cy="18" r="1"></circle></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid" id="downloads-grid"></div>
+    <div class="empty" id="empty-state" style="display:none;">You haven't downloaded anything yet.</div>
+</main>
+
+<div id="batch-bar">
+    <span id="batch-count-text" style="font-size: 0.8rem; color: var(--text-sub);">0 selected</span>
+    <button type="button" class="btn-batch-del" onclick="deleteSelectedItems()">Delete</button>
+    <button type="button" class="btn-batch-cancel" onclick="toggleSelectMode(false)">Cancel</button>
+</div>
+
+<div id="episode-drawer">
+    <div style="max-width: 800px; margin: 0 auto;">
+        <div class="drawer-head">
+            <h2 id="drawer-title">Show Title</h2>
+            <button class="close-drawer" onclick="closeDrawer()">&times;</button>
+        </div>
+        <div class="ep-list" id="drawer-list"></div>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- AUTH MODAL OVERLAY -->
+<div id="auth-overlay" class="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <div class="auth-card">
+        <button class="auth-close" type="button" onclick="closeAuthModal()" aria-label="Close">&times;</button>
+        <h2 class="auth-title" id="auth-title">Sign In</h2>
+        <p class="auth-sub" id="auth-sub">Sign in to unlock offline downloads and sync library.</p>
+        <form id="auth-form" onsubmit="submitAuth(event)">
+            <div class="auth-field" id="auth-username-group" style="display: none;">
+                <label for="auth-username">Username</label>
+                <input type="text" id="auth-username" autocomplete="username" placeholder="Choose a username" minlength="3" maxlength="20">
+            </div>
+            <div class="auth-field" id="auth-email-group">
+                <label for="auth-email">Email</label>
+                <input type="email" id="auth-email" autocomplete="email" placeholder="name@example.com" required>
+            </div>
+            <div class="auth-field">
+                <label for="auth-password">Password</label>
+                <input type="password" id="auth-password" autocomplete="current-password" placeholder="At least 6 characters" required minlength="6">
+            </div>
+            <div class="auth-error" id="auth-error"></div>
+            <button type="submit" class="auth-submit-btn" id="auth-submit-btn">Sign In</button>
+        </form>
+        <div class="auth-switch" id="auth-switch-wrap">
+            Need an account? <a onclick="toggleAuthMode()">Create one</a>
+        </div>
+    </div>
+</div>
+
+<script src="streamindex-core.js"></script>
+
+<script>
+    const FALLBACK_POSTER = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="450"><rect width="300" height="450" fill="#18191b"/><text x="150" y="225" fill="#555" font-family="sans-serif" font-size="14" text-anchor="middle">No image</text></svg>');
+
+    let currentUser = null;
+    let isSignUpMode = false;
+
+    // Capacitor back button handler
+    if (typeof Capacitor !== 'undefined' && Capacitor.Plugins && Capacitor.Plugins.App) {
+        Capacitor.Plugins.App.addListener('backButton', ({ canGoBack }) => {
+            const drawer = document.getElementById('episode-drawer');
+            const authModal = document.getElementById('auth-overlay');
+            if (authModal && authModal.classList.contains('active')) closeAuthModal();
+            else if (drawer && drawer.style.display === 'block') closeDrawer();
+            else if (canGoBack) window.history.back();
+            else Capacitor.Plugins.App.exitApp();
+        });
+    }
+
+    /* ---------- AUTHENTICATION & GUEST GATE ---------- */
+
+    const SB_STORAGE_KEY = 'sb-iqmxvknctktpriijalic-auth-token';
+
+    // Offline-safe: the session Supabase saved on this device is enough to know who is signed in.
+    function readCachedUser() {
+        try {
+            const s = JSON.parse(localStorage.getItem(SB_STORAGE_KEY) || 'null');
+            return (s && s.user) ? s.user : null;
+        } catch (e) { return null; }
+    }
+
+    function whenSupabaseReady(timeoutMs) {
+        return new Promise(resolve => {
+            if (window.supabase) return resolve(window.supabase);
+            const t0 = Date.now();
+            const iv = setInterval(() => {
+                if (window.supabase) { clearInterval(iv); resolve(window.supabase); }
+                else if (Date.now() - t0 > timeoutMs) { clearInterval(iv); resolve(null); }
+            }, 200);
+        });
+    }
+
+    async function initAuth() {
+        handleUserState(readCachedUser());                 // instant: works with no network at all
+        const sb = await whenSupabaseReady(10000);         // the library comes from a CDN; it may never load offline
+        if (!sb) return;                                   // offline: keep the saved state
+
+        sb.auth.onAuthStateChange((event, session) => {
+            if (session) handleUserState(session.user);
+            else if (event === 'SIGNED_OUT') handleUserState(null);
+        });
+
+        try {
+            // getSession() retries a token refresh for ~30s when offline, so never wait on it for long.
+            const result = await Promise.race([
+                sb.auth.getSession(),
+                new Promise(resolve => setTimeout(() => resolve(null), 6000))
+            ]);
+            if (result && result.data && result.data.session) handleUserState(result.data.session.user);
+            else if (result && !result.error) handleUserState(null);   // genuinely signed out
+        } catch (e) { /* offline: keep the saved state */ }
+    }
+
+    function handleUserState(user) {
+        currentUser = user || null;
+        const userHeader = document.getElementById('user-header-area');
+        const guestBanner = document.getElementById('guest-notice-banner');
+
+        if (currentUser) {
+            const displayName = currentUser.user_metadata?.username || currentUser.email?.split('@')[0] || 'Account';
+            userHeader.replaceChildren(
+                SI.el('div', { class: 'user-pill' }, [
+                    `👤 ${displayName}`,
+                    SI.el('button', {
+                        type: 'button', style: 'background:none;border:none;color:var(--text-sub);margin-left:4px;cursor:pointer;',
+                        text: '✕', onclick: signOutUser
+                    })
+                ])
+            );
+            if (guestBanner) guestBanner.style.display = 'none';
+            processDownloadJob();
+        } else {
+            userHeader.replaceChildren(
+                SI.el('button', { type: 'button', class: 'user-auth-btn', text: 'Sign In', onclick: openAuthModal })
+            );
+            if (guestBanner) guestBanner.style.display = 'block';
+            stopLiveTicker();
+            updateBannerUI(null);
+        }
+        renderDownloads();
+    }
+
+    function requireGuestGate(actionName = 'access downloads') {
+        if (!currentUser) {
+            openAuthModal();
+            showToast(`Sign in to ${actionName}`);
+            return false;
+        }
+        return true;
+    }
+
+    function openAuthModal() {
+        isSignUpMode = false;
+        updateAuthUI();
+        document.getElementById('auth-error').innerText = '';
+        document.getElementById('auth-overlay').classList.add('active');
+    }
+
+    function closeAuthModal() {
+        document.getElementById('auth-overlay').classList.remove('active');
+        document.getElementById('auth-form').reset();
+    }
+
+    function toggleAuthMode() {
+        isSignUpMode = !isSignUpMode;
+        updateAuthUI();
+    }
+
+    function updateAuthUI() {
+        document.getElementById('auth-title').innerText = isSignUpMode ? 'Create Account' : 'Sign In';
+        document.getElementById('auth-sub').innerText = isSignUpMode ? 'Sign up to download and watch offline.' : 'Welcome back to StreamIndex.';
+        document.getElementById('auth-submit-btn').innerText = isSignUpMode ? 'Sign Up' : 'Sign In';
+        document.getElementById('auth-username-group').style.display = isSignUpMode ? 'block' : 'none';
+        document.getElementById('auth-switch-wrap').innerHTML = isSignUpMode 
+            ? 'Already have an account? <a onclick="toggleAuthMode()">Sign In</a>'
+            : 'Need an account? <a onclick="toggleAuthMode()">Create one</a>';
+    }
+
+    async function submitAuth(e) {
+        e.preventDefault();
+        const email = document.getElementById('auth-email').value.trim();
+        const password = document.getElementById('auth-password').value;
+        const errEl = document.getElementById('auth-error');
+        errEl.innerText = '';
+
+        if (!window.supabase) {
+            errEl.innerText = 'Authentication service offline.';
+            return;
+        }
+
+        try {
+            if (isSignUpMode) {
+                const username = document.getElementById('auth-username').value.trim();
+                const { error } = await window.supabase.auth.signUp({
+                    email, password, options: { data: { username } }
+                });
+                if (error) throw error;
+                showToast('Account created! Signed in.');
+            } else {
+                const { error } = await window.supabase.auth.signInWithPassword({ email, password });
+                if (error) throw error;
+                showToast('Signed in successfully');
+            }
+            closeAuthModal();
+        } catch (err) {
+            errEl.innerText = err.message || 'Authentication failed.';
+        }
+    }
+
+    async function signOutUser() {
+        if (window.supabase) {
+            await window.supabase.auth.signOut();
+            showToast('Signed out');
+        }
+    }
+
+    /* ---------- UI VIEW & SELECTION STATE ---------- */
+
+    let isSelectMode = false;
+    const selectedFileNames = new Set();
+    const VIEW_KEY = 'streamindex_downloads_view';
+
+    function getView() { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'; } catch (e) { return 'grid'; } }
+    function applyView() {
+        const view = getView();
+        document.getElementById('downloads-grid').classList.toggle('list', view === 'list');
+        [['grid', 'view-grid'], ['list', 'view-list']].forEach(([v, id]) => {
+            const b = document.getElementById(id);
+            if (b) {
+                b.classList.toggle('active', v === view);
+                b.setAttribute('aria-pressed', String(v === view));
+            }
+        });
+    }
+    function setView(view) { try { localStorage.setItem(VIEW_KEY, view); } catch (e) { } applyView(); }
+
+    function toggleSelectMode(forceState) {
+        if (!requireGuestGate('manage downloaded files')) return;
+        isSelectMode = forceState !== undefined ? forceState : !isSelectMode;
+        selectedFileNames.clear();
+        document.getElementById('select-toggle-btn').classList.toggle('active', isSelectMode);
+        document.getElementById('downloads-grid').classList.toggle('select-mode', isSelectMode);
+        updateBatchBar();
+        renderDownloads();
+    }
+
+    function updateBatchBar() {
+        const bar = document.getElementById('batch-bar');
+        const countText = document.getElementById('batch-count-text');
+        if (isSelectMode && selectedFileNames.size > 0) {
+            countText.textContent = `${selectedFileNames.size} selected`;
+            bar.classList.add('show');
+        } else {
+            bar.classList.remove('show');
+        }
+    }
+
+    function toggleItemSelection(fileName) {
+        if (selectedFileNames.has(fileName)) selectedFileNames.delete(fileName);
+        else selectedFileNames.add(fileName);
+        updateBatchBar();
+        renderDownloads();
+    }
+
+    let suppressClickUntil = 0;
+
+    function startSelectionWith(fileNames) {
+        if (!requireGuestGate('manage downloads')) return;
+        isSelectMode = true;
+        selectedFileNames.clear();
+        fileNames.forEach(f => selectedFileNames.add(f));
+        document.getElementById('select-toggle-btn').classList.add('active');
+        document.getElementById('downloads-grid').classList.add('select-mode');
+        updateBatchBar();
+        renderDownloads();
+    }
+
+    async function deleteSelectedItems() {
+        if (!requireGuestGate('delete items')) return;
+        if (selectedFileNames.size === 0) return;
+        if (!confirm(`Delete ${selectedFileNames.size} selected item(s)?`)) return;
+
+        for (const fileName of selectedFileNames) {
+            await SI.deleteDownloadFiles(fileName);
+        }
+
+        const remaining = SI.getDownloads().filter(d => !selectedFileNames.has(d.fileName));
+        SI.saveDownloads(remaining);
+
+        showToast(`Deleted ${selectedFileNames.size} item(s)`);
+        toggleSelectMode(false);
+    }
+
+    function renderDownloads() {
+        const downloads = SI.getDownloads();
+        const queue = SI.getQueue();
+        const activeJob = SI.getActiveJob();
+        const grid = document.getElementById('downloads-grid');
+        const emptyState = document.getElementById('empty-state');
+
+        const pendingQueue = queue.filter(q => !activeJob || q.fileName !== activeJob.fileName);
+
+        if (downloads.length === 0 && pendingQueue.length === 0 && !activeJob) {
+            emptyState.style.display = 'block';
+            grid.replaceChildren();
+            return;
+        }
+        emptyState.style.display = 'none';
+        grid.replaceChildren();
+
+        // 1. RENDER QUEUED ITEMS
+        if (pendingQueue.length > 0) {
+            pendingQueue.forEach((item, index) => {
+                const meta = item.meta || {};
+                const epStr = meta.type === 'tv' ? `S${meta.season} E${meta.episode}` : 'Movie';
+                const img = SI.el('img', { src: meta.poster || FALLBACK_POSTER, alt: '' });
+                img.addEventListener('error', () => { img.src = FALLBACK_POSTER; }, { once: true });
+
+                const card = SI.el('div', { class: 'card', style: 'border-color: var(--warn);' }, [
+                    SI.el('div', { class: 'folder-badge', text: `IN QUEUE (#${index + 1})`, style: 'color: var(--warn); border-color: var(--warn);' }),
+                    img,
+                    SI.el('div', { class: 'card-info' }, [
+                        SI.el('div', { class: 'card-title', text: meta.title || 'Queued Item' }),
+                        SI.el('div', { class: 'card-sub', text: epStr }),
+                        SI.el('button', {
+                            type: 'button', class: 'card-del', text: 'Remove from Queue',
+                            onclick: (e) => { e.stopPropagation(); removeFromQueue(index); }
+                        })
+                    ])
+                ]);
+                grid.appendChild(card);
+            });
+        }
+
+        // 2. RENDER COMPLETED DOWNLOAD GROUPS
+        const groups = {};
+        downloads.forEach(d => {
+            const key = SI.downloadGroupKey(d);
+            if (!groups[key]) groups[key] = { title: d.title, type: d.type, poster: d.poster, items: [] };
+            groups[key].items.push(d);
+        });
+
+        Object.values(groups).forEach(group => {
+            const subText = group.type === 'tv' ? `${group.items.length} Episodes` : 'Movie';
+            const isSingle = group.items.length === 1 && group.type !== 'tv';
+            const primaryFileName = group.items[0].fileName;
+            const isSelected = selectedFileNames.has(primaryFileName);
+
+            const img = SI.el('img', { src: group.poster || FALLBACK_POSTER, alt: '' });
+            img.addEventListener('error', () => { img.src = FALLBACK_POSTER; }, { once: true });
+
+            const children = [SI.el('div', { class: 'select-checkbox' })];
+            if (group.type === 'tv') children.push(SI.el('div', { class: 'folder-badge', text: 'SERIES' }));
+            children.push(img);
+            
+            const info = [
+                SI.el('div', { class: 'card-title', text: group.title || '' }),
+                SI.el('div', { class: 'card-sub', text: subText })
+            ];
+
+            if (group.type !== 'tv' && !isSelectMode) {
+                info.push(SI.el('button', {
+                    type: 'button', class: 'card-del', text: 'Delete',
+                    onclick: (e) => { e.stopPropagation(); deleteFile(group.items[0].fileName); }
+                }));
+            }
+            children.push(SI.el('div', { class: 'card-info' }, info));
+
+            const card = SI.el('div', { class: `card ${isSelected ? 'selected' : ''}` }, children);
+
+            let pressTimer = null;
+            const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
+            card.addEventListener('touchstart', () => {
+                if (isSelectMode) return;
+                cancelPress();
+                pressTimer = setTimeout(() => {
+                    pressTimer = null;
+                    suppressClickUntil = Date.now() + 600;
+                    startSelectionWith(group.items.map(ep => ep.fileName));
+                    try { if (navigator.vibrate) navigator.vibrate(20); } catch (e) { }
+                }, 500);
+            }, { passive: true });
+            card.addEventListener('touchend', cancelPress);
+            card.addEventListener('touchmove', cancelPress, { passive: true });
+            card.addEventListener('touchcancel', cancelPress);
+            card.addEventListener('contextmenu', (e) => e.preventDefault());
+
+            card.addEventListener('click', () => {
+                if (Date.now() < suppressClickUntil) return;
+                if (!requireGuestGate('play offline content')) return;
+
+                if (isSelectMode) {
+                    if (isSingle) toggleItemSelection(primaryFileName);
+                    else group.items.forEach(ep => toggleItemSelection(ep.fileName));
+                } else {
+                    if (group.type === 'tv') openDrawer(group);
+                    else playNativeOfflineVideo(group.items[0].fileName);
+                }
+            });
+            grid.appendChild(card);
+        });
+    }
+
+    function removeFromQueue(index) {
+        if (!requireGuestGate('modify download queue')) return;
+        const queue = SI.getQueue();
+        if (index >= 0 && index < queue.length) {
+            queue.splice(index, 1);
+            SI.saveQueue(queue);
+            showToast("Removed from queue");
+            renderDownloads();
+        }
+    }
+
+    let openDrawerKey = null;
+
+    function openDrawer(group) {
+        if (!requireGuestGate('view episode list')) return;
+        openDrawerKey = group.items.length ? SI.downloadGroupKey(group.items[0]) : null;
+        document.getElementById('drawer-title').textContent = group.title || '';
+        const list = document.getElementById('drawer-list'); list.replaceChildren();
+
+        group.items.sort((a,b) => (a.season - b.season) || (a.episode - b.episode)).forEach(ep => {
+            list.appendChild(SI.el('div', { class: 'ep-item' }, [
+                SI.el('div', { class: 'ep-info' }, [
+                    `Season ${ep.season}, Episode ${ep.episode} `,
+                    SI.el('span', { class: 'ep-quality', text: ep.quality || 'Auto' })
+                ]),
+                SI.el('div', { class: 'ep-actions' }, [
+                    SI.el('button', { text: 'Play', onclick: () => {
+                        if (requireGuestGate('play downloaded episode')) {
+                            SI.playEpisodeFromList(group.items, ep, showToast);
+                        }
+                    } }),
+                    SI.el('button', { class: 'del-btn', text: 'Delete', onclick: () => deleteFile(ep.fileName) })
+                ])
+            ]));
+        });
+        document.getElementById('episode-drawer').style.display = 'block';
+    }
+
+    function closeDrawer() { openDrawerKey = null; document.getElementById('episode-drawer').style.display = 'none'; }
+
+    function playNativeOfflineVideo(fileName) {
+        if (!requireGuestGate('play offline content')) return;
+        return SI.playOffline(fileName, showToast);
+    }
+
+    async function deleteFile(fileName) {
+        if (!requireGuestGate('delete downloaded content')) return;
+        if (!confirm("Delete this downloaded file to free up space?")) return;
+        if (typeof Capacitor !== 'undefined' && Capacitor.Plugins.Filesystem) {
+            await SI.deleteDownloadFiles(fileName);
+        }
+        SI.saveDownloads(SI.getDownloads().filter(d => d.fileName !== fileName));
+        const key = openDrawerKey;
+        renderDownloads();
+        if (key) {
+            const items = SI.getDownloads().filter(d => SI.downloadGroupKey(d) === key);
+            if (items.length) openDrawer({ title: items[0].title, type: items[0].type, poster: items[0].poster, items: items });
+            else closeDrawer();
+        }
+    }
+
+    function jobLabel(job) {
+        const epText = job && job.episode ? ` (S${job.season} E${job.episode})` : '';
+        const queueCount = SI.getQueue().length;
+        const queueText = queueCount > 0 ? ` • +${queueCount} queued` : '';
+        return `${(job && job.title) || 'Download'}${epText}${queueText}`;
+    }
+
+    function setToggle(mode) {
+        const t = document.getElementById('ad-toggle');
+        t.textContent = mode === 'pause' ? 'Pause' : 'Resume';
+        t.dataset.mode = mode;
+        t.disabled = false;
+    }
+
+    function updateBannerUI(job) {
+        const banner = document.getElementById('active-download-banner');
+        const statusText = document.getElementById('ad-text');
+        const barFill = document.getElementById('ad-fill');
+
+        if (!job || !currentUser) {
+            banner.style.display = 'none';
+            return;
+        }
+
+        banner.style.display = 'block';
+        barFill.style.width = `${job.pct || 0}%`;
+
+        if (job.status === 'expired') {
+            statusText.innerText = `Link expired: ${jobLabel(job)} - ${job.pct || 0}%. Open title and tap Download to resume.`;
+            setToggle('resume');
+            document.getElementById('ad-toggle').disabled = true;
+        } else if (SI.isPaused()) {
+            statusText.innerText = `Paused: ${jobLabel(job)} - ${job.pct || 0}%`;
+            setToggle('resume');
+        } else {
+            const waitLabel = job.waitingText || (job.waiting ? 'Waiting for network' : '');
+            statusText.innerText = job.waiting
+                ? `${waitLabel}: ${jobLabel(job)} - ${job.pct || 0}%`
+                : `Downloading: ${jobLabel(job)} - ${job.pct || 0}%`;
+            setToggle('pause');
+        }
+    }
+
+    let liveTicker = null;
+
+    function startLiveTicker() {
+        if (!currentUser) return;
+        if (liveTicker) return;
+        liveTicker = setInterval(() => {
+            const job = SI.getActiveJob();
+            if (job && SI.isJobRunning()) {
+                updateBannerUI(job);
+            } else if (!job) {
+                stopLiveTicker();
+                updateBannerUI(null);
+                renderDownloads();
+            }
+        }, 500);
+    }
+
+    function stopLiveTicker() {
+        if (liveTicker) {
+            clearInterval(liveTicker);
+            liveTicker = null;
+        }
+    }
+
+    async function processDownloadJob(startFromQueue = false) {
+        if (!currentUser) {
+            stopLiveTicker();
+            updateBannerUI(null);
+            return;
+        }
+
+        const activeJob = SI.getActiveJob();
+        if (!activeJob && !(startFromQueue && SI.getQueue().length > 0)) {
+            updateBannerUI(null);
+            stopLiveTicker();
+            return;
+        }
+
+        if (activeJob) updateBannerUI(activeJob);
+
+        if (SI.isPaused()) {
+            stopLiveTicker();
+            return;
+        }
+
+        startLiveTicker();
+
+        await SI.processQueue({
+            status: (t) => {
+                const job = SI.getActiveJob();
+                if (job) updateBannerUI(job);
+            },
+            progress: (pct, job) => {
+                updateBannerUI(job);
+            },
+            done: () => {
+                stopLiveTicker();
+                updateBannerUI(null);
+                renderDownloads();
+            },
+            error: () => { 
+                stopLiveTicker();
+                const job = SI.getActiveJob();
+                if (job) updateBannerUI(job);
+            }
+        });
+    }
+
+    async function onToggleClick() {
+        if (!requireGuestGate('control active download')) return;
+        const toggleBtn = document.getElementById('ad-toggle');
+        if (toggleBtn.dataset.mode === 'resume') {
+            await SI.resumeActiveJob();
+            processDownloadJob();
+        } else {
+            SI.pauseActiveJob();
+            toggleBtn.disabled = true;
+            document.getElementById('ad-text').innerText = 'Pausing download...';
+            setTimeout(() => {
+                updateBannerUI(SI.getActiveJob());
+                toggleBtn.disabled = false;
+                stopLiveTicker();
+            }, 500);
+        }
+    }
+
+    async function onCancelClick() {
+        if (!requireGuestGate('cancel active downloads')) return;
+        if (!confirm('Cancel the active download? Anything waiting in the queue will keep going.')) return;
+        stopLiveTicker();
+        SI.pauseActiveJob();
+        await SI.cancelJob();
+        updateBannerUI(null);
+        renderDownloads();
+        if (SI.getQueue().length > 0) {
+            showToast('Download cancelled. Starting the next one...');
+            processDownloadJob(true);       // start the next queued item
+        } else {
+            showToast('Download cancelled');
+        }
+    }
+
+    function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3000); }
+
+    /* ---------- Event Listeners ---------- */
+
+    window.addEventListener('streamindex:progress', (e) => {
+        if (e.detail && currentUser) updateBannerUI(e.detail);
+    });
+
+    window.addEventListener('streamindex:done', () => {
+        stopLiveTicker();
+        updateBannerUI(null);
+        renderDownloads();
+    });
+
+    window.addEventListener('streamindex:statechange', (e) => {
+        if (!currentUser) return;
+        const job = e.detail || SI.getActiveJob();
+        updateBannerUI(job);
+        if (job && !SI.isPaused()) startLiveTicker();
+        else stopLiveTicker();
+    });
+
+    (async () => {
+        document.getElementById('view-grid').addEventListener('click', () => setView('grid'));
+        document.getElementById('view-list').addEventListener('click', () => setView('list'));
+        document.getElementById('ad-toggle').addEventListener('click', onToggleClick);
+        document.getElementById('ad-cancel').addEventListener('click', onCancelClick);
+        applyView();
+        SI.healDownloads();
+        renderDownloads();          // local data only: show the list at once, even with no network
+        initAuth();                 // runs in the background and must never block the page
+        SI.watchOfflineProgress();
+
+        await SI.ensureMigrated(showToast);
+    })();
+
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && currentUser) {
+            const job = SI.getActiveJob();
+            updateBannerUI(job);
+            if (job && !SI.isPaused()) startLiveTicker();
+        }
+    });
+</script>
+</body>
+</html>

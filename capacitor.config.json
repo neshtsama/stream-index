@@ -1,0 +1,17 @@
+{
+  "appId": "com.streamindex.app",
+  "appName": "StreamIndex",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}

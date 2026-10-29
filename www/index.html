@@ -1,0 +1,1672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>StreamIndex - Watch Movies & TV Shows</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script type="module">
+        import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+        const IS_NATIVE_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+        window.supabase = createClient('https://iqmxvknctktpriijalic.supabase.co', 'sb_publishable_IXicSQIcfL_yhFUgRH8Qfg_3qwmqqML', {
+            auth: {
+                flowType: 'pkce',
+                detectSessionInUrl: !IS_NATIVE_APP,
+                persistSession: true,
+                autoRefreshToken: true
+            }
+        });
+    </script>
+
+    <style>
+        :root { --bg-dark: #0f1012; --bg-card: #18191b; --bg-hover: #252628; --primary: #e50914; --text-main: #ffffff; --text-sub: #b3b3b3; --accent: #46d369; --warn: #f5c518; --nav-height: 60px; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg-dark); color: var(--text-main); overflow-x: hidden; padding-bottom: env(safe-area-inset-bottom); }
+        
+        a:focus-visible, button:focus-visible, input:focus-visible, .kb-interactive:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; } }
+        
+        header { position: fixed; top: 0; left: 0; width: 100%; height: calc(var(--nav-height) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 4% 0; background: linear-gradient(to bottom, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0) 100%); display: flex; justify-content: space-between; align-items: center; z-index: 1000; transition: background 0.3s; gap: 12px; }
+        header.scrolled { background: var(--bg-dark); }
+        
+        .logo { font-size: 1.5rem; font-weight: 700; color: var(--primary); letter-spacing: -1px; cursor: pointer; flex-shrink: 0; }
+        .logo span { color: var(--text-main); }
+        nav ul { display: flex; list-style: none; gap: 20px; align-items: center; }
+        .nav-link { background: none; border: none; font: inherit; text-decoration: none; color: var(--text-sub); font-size: 0.9rem; transition: color 0.3s; cursor: pointer; padding: 4px 2px; display: inline-flex; align-items: center; gap: 6px; }
+        .nav-link:hover, .nav-link.active { color: var(--text-main); }
+        .user-profile { position: relative; display: flex; align-items: center; gap: 10px; cursor: pointer; flex-shrink: 0; }
+        .avatar { width: 32px; height: 32px; background: var(--primary); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+        .auth-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 2500; }
+        .auth-overlay.active { display: flex; }
+        .auth-card { background: var(--bg-card); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; width: 92%; max-width: 400px; padding: 2rem; position: relative; max-height: 90vh; overflow-y: auto; }
+        .auth-close { position: absolute; top: 12px; right: 14px; background: none; border: none; color: var(--text-sub); font-size: 1.5rem; cursor: pointer; line-height: 1; }
+        .auth-close:hover { color: var(--text-main); }
+        .auth-title { font-size: 1.5rem; margin-bottom: 0.25rem; }
+        .auth-sub { color: var(--text-sub); font-size: 0.85rem; margin-bottom: 1.5rem; }
+        .auth-field { margin-bottom: 1rem; }
+        .auth-field label { display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 6px; }
+        .auth-field input { width: 100%; height: 42px; background: var(--bg-dark); border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; color: var(--text-main); padding: 0 12px; font: inherit; }
+        .auth-field input:focus { outline: none; border-color: var(--text-sub); }
+        .auth-error { color: #ff6b6b; font-size: 0.8rem; min-height: 1rem; margin-bottom: 0.5rem; }
+        .auth-switch { margin-top: 1rem; font-size: 0.85rem; color: var(--text-sub); text-align: center; }
+        .auth-divider { display: flex; align-items: center; gap: 10px; color: var(--text-sub); font-size: 0.78rem; margin: 1rem 0; }
+        .auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.12); }
+        .btn-google { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; border: none; border-radius: 6px; height: 42px; font: inherit; font-weight: 600; cursor: pointer; }
+        .btn-google:disabled { opacity: 0.6; cursor: default; }
+        .auth-forgot { background: none; border: none; color: var(--text-sub); font: inherit; font-size: 0.78rem; cursor: pointer; text-decoration: underline; padding: 0; margin: -4px 0 10px; }
+        .auth-switch button { background: none; border: none; color: var(--text-main); font: inherit; cursor: pointer; text-decoration: underline; padding: 0; }
+        
+        .hero-carousel { position: relative; width: 100%; overflow: hidden; height: 65vh; }
+        @media (min-width: 768px) { .hero-carousel { height: 80vh; } }
+        
+        .hero-slides-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+        .hero-slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1s ease-in-out, transform 0.6s ease; transform: scale(1); pointer-events: none; }
+        .hero-slide.active { opacity: 1; transform: scale(1.05); z-index: 2; pointer-events: auto; }
+        
+        .hero-slide img { width: 100%; height: 100%; object-fit: cover; object-position: center 15%; filter: brightness(0.6); }
+        @media (min-width: 768px) { .hero-slide img { object-position: center top; } }
+        
+        .hero-content-wrapper { position: relative; z-index: 10; height: 100%; display: flex; align-items: flex-end; padding-bottom: 5%; }
+        .hero-content { padding: 0 4%; max-width: 700px; animation: slideUp 0.8s ease-out; }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .hero-title { font-size: 2rem; margin-bottom: 0.5rem; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); }
+        .hero-desc { color: var(--text-sub); margin-bottom: 1rem; font-size: 0.9rem; text-shadow: 1px 1px 2px rgba(0,0,0,0.8); max-width: 90%; }
+        .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+        @media (min-width: 768px) { .hero-title { font-size: 3.5rem; } .hero-desc { font-size: 1.1rem; } .hero-actions { gap: 15px; } }
+        .btn { padding: 0.8rem 1.5rem; border: none; border-radius: 4px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: transform 0.2s; font: inherit; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-secondary { background: rgba(255,255,255,0.2); color: white; }
+        .btn:hover { transform: scale(1.05); }
+        
+        .hero-dots { position: absolute; bottom: 20px; right: 20px; z-index: 20; display: flex; gap: 8px; }
+        .dot { width: 12px; height: 12px; border-radius: 50%; background: rgba(255,255,255,0.4); cursor: pointer; transition: background 0.3s; }
+        .dot.active { background: var(--primary); transform: scale(1.2); }
+        
+        .hero-pause { position: absolute; bottom: 44px; right: 20px; z-index: 20; background: rgba(0,0,0,0.5); border: none; color: var(--text-main); width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: 0.6rem; line-height: 1; letter-spacing: 1px; display: flex; align-items: center; justify-content: center; transition: background 0.2s; }
+        .hero-pause:hover { background: var(--primary); }
+        
+        .filter-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 1.5rem 4% 0; }
+        .search-input { flex: 1 1 220px; width: 100%; height: 44px !important; max-height: 44px !important; background: var(--bg-card); border: 1px solid rgba(255,255,255,0.15); color: var(--text-main); padding: 0 1rem; border-radius: 8px; font: inherit; font-size: 0.9rem; box-sizing: border-box; align-self: flex-start; }
+        .search-input::placeholder { color: var(--text-sub); }
+        .genre-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+        .chip { background: var(--bg-card); border: 1px solid rgba(255,255,255,0.15); color: var(--text-sub); padding: 0.5rem 1rem; border-radius: 999px; font: inherit; font-size: 0.8rem; cursor: pointer; transition: background 0.2s, color 0.2s; }
+        .chip:hover { background: var(--bg-hover); color: var(--text-main); }
+        .chip.active { background: var(--primary); border-color: var(--primary); color: white; }
+        .category-section { padding: 2rem 4%; }
+        .category-title { margin-bottom: 1rem; font-size: 1.2rem; font-weight: 600; }
+        .movie-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 1.5rem; }
+        .rail-header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+        .rail-header .category-title { margin-bottom: 0; }
+        .see-all { background: none; border: none; font: inherit; font-size: 0.8rem; color: var(--text-sub); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; padding: 4px 2px; transition: color 0.2s; }
+        .see-all:hover { color: var(--primary); }
+        span.see-all { cursor: default; }
+        span.see-all:hover { color: var(--text-sub); }
+        .see-all .chev { transition: transform 0.2s; }
+        .see-all:hover .chev { transform: translateX(3px); }
+        .rail-wrap { position: relative; }
+        
+        .movie-rail { display: flex; gap: 1rem; overflow-x: auto; overflow-y: hidden; scroll-behavior: smooth; scroll-snap-type: x proximity; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; padding: 14px 2px 16px; scrollbar-width: none; -ms-overflow-style: none; will-change: transform; }
+        .movie-rail::-webkit-scrollbar { display: none; }
+        .movie-rail .movie-card { flex: 0 0 160px; scroll-snap-align: start; }
+        
+        .rail-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 38px; height: 68px; border: none; border-radius: 6px; background: rgba(0,0,0,0.65); color: var(--text-main); font-size: 1.5rem; line-height: 1; cursor: pointer; z-index: 15; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.25s, background 0.2s; }
+        .rail-wrap:hover .rail-nav, .rail-nav:focus-visible { opacity: 1; }
+        .rail-nav:hover { background: rgba(0,0,0,0.9); }
+        .rail-nav.prev { left: -10px; }
+        .rail-nav.next { right: -10px; }
+        .rail-nav[hidden] { display: none; }
+        @media (hover: none) { .rail-nav { display: none; } }
+        
+        .skeleton-card { flex: 0 0 160px; border-radius: 8px; overflow: hidden; background: var(--bg-card); }
+        .skeleton-poster { width: 100%; aspect-ratio: 2/3; background: linear-gradient(90deg, #18191b 25%, #232427 50%, #18191b 75%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
+        .skeleton-line { height: 10px; margin: 12px; border-radius: 4px; background: #232427; }
+        .skeleton-line.short { width: 50%; }
+        @keyframes shimmer { to { background-position: -200% 0; } }
+        .empty-note { color: var(--text-sub); font-size: 0.9rem; padding: 0.5rem 0; }
+        .card-overview { position: absolute; inset: 0; z-index: 4; background: linear-gradient(to top, rgba(0,0,0,0.97) 35%, rgba(0,0,0,0.82)); padding: 12px; display: flex; flex-direction: column; justify-content: flex-end; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+        .movie-card:hover .card-overview, .movie-card:focus-within .card-overview { opacity: 1; }
+        .card-overview .ov-title { font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; }
+        .card-overview .ov-text { font-size: 0.72rem; line-height: 1.45; color: var(--text-sub); display: -webkit-box; -webkit-line-clamp: 7; line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
+        .card-overview .ov-more { font-size: 0.68rem; color: var(--primary); margin-top: 8px; }
+        @media (hover: none) { .card-overview { display: none; } }
+        
+        .detail-card { width: 92%; max-width: 860px; max-height: 88vh; overflow-y: auto; background: var(--bg-card); border-radius: 10px; position: relative; box-shadow: 0 25px 60px rgba(0,0,0,0.7); }
+        .detail-hero { position: relative; }
+        .detail-hero img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #222; }
+        .detail-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, var(--bg-card) 2%, rgba(24,25,27,0) 60%); }
+        .detail-body { padding: 0 1.75rem 1.75rem; position: relative; margin-top: -3rem; z-index: 2; }
+        .detail-title { font-size: 1.6rem; margin-bottom: 0.6rem; }
+        .detail-meta { display: flex; flex-wrap: wrap; gap: 10px 16px; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 1rem; }
+        .detail-meta .rating { color: var(--accent); }
+        .detail-tag { background: var(--bg-hover); padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; }
+        .detail-overview { color: var(--text-sub); line-height: 1.65; font-size: 0.95rem; max-width: 62ch; }
+        .detail-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 1.5rem; }
+        
+        .close-detail { position: absolute; top: 12px; right: 14px; z-index: 10; width: 36px; height: 36px; border-radius: 50%; border: none; background: rgba(0,0,0,0.6); color: #fff; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+        .close-detail:hover { background: var(--primary); }
+        
+        .browse-head { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 1rem 4% 0; }
+        .browse-title { font-size: 1.5rem; }
+        .browse-count { color: var(--text-sub); font-size: 0.85rem; }
+        .back-btn { background: var(--bg-card); border: 1px solid rgba(255,255,255,0.15); color: var(--text-main); font: inherit; font-size: 0.85rem; padding: 0.5rem 1rem; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background 0.2s; }
+        .back-btn:hover { background: var(--bg-hover); }
+        .load-more-wrap { display: flex; justify-content: center; padding: 2rem 0 3rem; }
+        .movie-card { background: var(--bg-card); border-radius: 8px; overflow: hidden; transition: transform 0.3s, box-shadow 0.3s; cursor: pointer; position: relative; will-change: transform; }
+        .movie-card:hover, .movie-card:focus-within { transform: scale(1.05); z-index: 10; box-shadow: 0 10px 20px rgba(0,0,0,0.5); }
+        .poster { width: 100%; aspect-ratio: 2/3; object-fit: cover; background: #222; display: block; }
+        .card-info { padding: 0.8rem; }
+        .card-title { font-size: 0.9rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .card-meta { font-size: 0.75rem; color: var(--text-sub); display: flex; justify-content: space-between; margin-top: 4px; }
+        .card-actions { position: absolute; top: 8px; right: 8px; z-index: 5; display: flex; gap: 6px; opacity: 0; transition: opacity 0.2s; }
+        .movie-card:hover .card-actions, .movie-card:focus-within .card-actions { opacity: 1; }
+        .icon-btn { width: 30px; height: 30px; border-radius: 50%; border: none; background: rgba(0,0,0,0.65); color: white; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; }
+        .icon-btn:hover { background: var(--primary); }
+        
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.98); z-index: 2000; justify-content: center; align-items: center; flex-direction: column; }
+        .modal.active { display: flex; }
+        
+        .page-section { display: none; min-height: 100vh; padding-bottom: 2rem; }
+        .page-section.active { display: block; }
+        
+        #library, #browse-view { padding-top: calc(var(--nav-height) + env(safe-area-inset-top, 0px) + 2rem); }
+        
+        .toast { position: fixed; bottom: 20px; right: 20px; background: var(--bg-card); border-left: 4px solid var(--accent); padding: 15px 25px; border-radius: 4px; box-shadow: 0 5px 15px rgba(0,0,0,0.5); transform: translateY(100px); transition: transform 0.3s ease-out; z-index: 3000; }
+        .toast.show { transform: translateY(0); }
+        .banned-head { display: flex; align-items: center; justify-content: space-between; margin-top: 1.2rem; }
+        .banned-head label { margin: 0; }
+        .banned-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 0.85rem; }
+        .banned-row span { flex: 1; overflow-wrap: anywhere; }
+        .banned-empty { color: var(--text-sub); font-size: 0.8rem; padding: 8px 0; }
+        .admin-sec { border-color: rgba(70,211,105,0.2); background: rgba(70,211,105,0.02); }
+        .admin-sec h3 { color: #46d369; }
+        .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; margin-bottom: 8px; }
+        .stat-cell { background: var(--bg-dark); border-radius: 8px; padding: 10px; text-align: center; }
+        .stat-cell strong { display: block; font-size: 1.3rem; color: var(--accent); }
+        .stat-cell small { color: var(--text-sub); font-size: 0.7rem; }
+        .gate-overlay { position: fixed; inset: 0; background: var(--bg-dark); display: none; align-items: center; justify-content: center; text-align: center; padding: 2rem; z-index: 5000; }
+        .gate-overlay.show { display: flex; }
+        .gate-overlay h2 { margin-bottom: 0.8rem; color: var(--accent); }
+        body.gate-open .auth-overlay { z-index: 5500; }
+        .gate-overlay p { color: var(--text-sub); max-width: 420px; overflow-wrap: anywhere; }
+        .announce-bar { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--nav-height) + env(safe-area-inset-top, 0px) + 8px); width: 92%; max-width: 720px; display: none; align-items: center; gap: 12px; background: var(--bg-card); border: 1px solid rgba(70, 211, 105, 0.35); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 14px; font-size: 0.85rem; box-shadow: 0 8px 24px rgba(0,0,0,0.5); z-index: 999; }
+        .announce-bar.show { display: flex; }
+        .announce-bar span { flex: 1; overflow-wrap: anywhere; }
+        .announce-bar button { background: none; border: 0; color: var(--text-sub); font-size: 1.2rem; line-height: 1; cursor: pointer; padding: 2px 6px; }
+        .announce-bar button:hover { color: var(--text-main); }
+
+        /* Profile Dropdown Overrides */
+        .user-dropdown { position: absolute; top: calc(100% + 10px); right: 0; background: var(--bg-card); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; width: 240px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); display: none; z-index: 1200; overflow: hidden; }
+        .user-dropdown.open { display: block; }
+        .profile-dropdown-header { padding: 16px; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; gap: 12px; cursor: default; }
+        .profile-dropdown-header .avatar { width: 40px; height: 40px; border-radius: 50%; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; background: var(--primary); color: white; font-weight: bold; }
+        .profile-dropdown-info { display: flex; flex-direction: column; overflow: hidden; }
+        .profile-dropdown-info strong { color: var(--text-main); font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .profile-dropdown-info span { color: var(--text-sub); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .profile-action-list { list-style: none; padding: 8px 0; margin: 0; }
+        .dropdown-item { padding: 10px 16px; font-size: 0.9rem; color: var(--text-sub); cursor: pointer; display: flex; align-items: center; gap: 10px; background: none; border: none; width: 100%; text-align: left; font: inherit; }
+        .dropdown-item:hover { background: var(--bg-hover); color: var(--text-main); }
+
+        /* Settings Slide-in Panel */
+        .settings-panel { position: fixed; inset: 0; background: var(--bg-dark); z-index: 3000; overflow-y: auto; display: none; padding-bottom: env(safe-area-inset-bottom); }
+        .settings-panel.active { display: block; animation: slideInRight 0.3s ease; }
+        @keyframes slideInRight { from { transform: translateX(100%); } to { transform: translateX(0); } }
+        .settings-header { display: flex; align-items: center; padding: 1rem 4%; gap: 1rem; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .settings-back { background: none; border: none; color: var(--primary); font-size: 1rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; line-height: 1; margin-top: 0; }
+        .settings-container { margin: 0 auto; padding: 2rem 4%; max-width: 600px; }
+        .settings-section { background: var(--bg-card); border-radius: 10px; padding: 1.5rem; margin-bottom: 1.5rem; border: 1px solid rgba(255,255,255,0.05); }
+        .settings-section h3 { margin-bottom: 1rem; font-size: 1.1rem; color: var(--text-main); }
+        .settings-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+        .settings-row:last-child { margin-bottom: 0; }
+        .settings-row label { color: var(--text-sub); font-size: 0.9rem; }
+        .settings-input-group { display: flex; gap: 10px; margin-top: 10px; }
+        .settings-input { flex: 1; background: var(--bg-dark); border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; color: var(--text-main); padding: 10px 12px; font: inherit; }
+        .settings-input:focus { outline: none; border-color: var(--primary); }
+        .danger-zone { border-color: #5c1616; background: rgba(229, 9, 20, 0.05); }
+        .danger-zone h3 { color: #ff4d4d; }
+        
+        /* Light Theme Logic */
+        body.theme-light { --bg-dark: #f0f2f5; --bg-card: #ffffff; --bg-hover: #e4e6e9; --text-main: #050505; --text-sub: #65676B; --primary: #d32f2f; }
+        body.theme-light .detail-hero::after { background: linear-gradient(to top, var(--bg-card) 2%, rgba(255,255,255,0) 60%); }
+        body.theme-light .skeleton-poster { background: linear-gradient(90deg, #e4e6e9 25%, #f0f2f5 50%, #e4e6e9 75%); }
+        body.theme-light .skeleton-line { background: #e4e6e9; }
+        body.theme-light .search-input, body.theme-light .settings-input, body.theme-light .auth-field input { background: #f0f2f5; border-color: #ccd0d5; }
+        body.theme-light header { background: linear-gradient(to bottom, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0) 100%); }
+        body.theme-light header.scrolled { background: var(--bg-card); box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+
+        /* MOBILE SCALING ADJUSTMENTS (360dp - 768px) */
+        @media (max-width: 600px) { 
+            .detail-card { width: 100%; max-height: 92vh; border-radius: 12px 12px 0 0; align-self: flex-end; } 
+            .detail-body { padding: 0 1.25rem 1.5rem; } 
+            .detail-title { font-size: 1.25rem; } 
+            .detail-actions .btn { flex: 1 1 calc(50% - 5px); justify-content: center; } 
+        }
+
+        @media (max-width: 768px) { 
+            header { padding: 10px 15px !important; display: flex; justify-content: space-between; align-items: center; padding-top: env(safe-area-inset-top) !important; } 
+            header .logo, .navbar-brand { font-size: 1.2rem !important; } 
+            .nav-links-desktop { display: none; } 
+            
+            /* Forces 3 clean columns on 360dp mobile screens */
+            .movie-grid { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 10px; } 
+            
+            .filter-bar { flex-direction: column; align-items: stretch; } 
+            .search-input { max-width: none; } 
+            .category-section { padding-left: 0; padding-right: 0; } 
+            .rail-header, .category-section > .category-title { padding: 0 4%; } 
+            .movie-rail { padding-left: 4%; padding-right: 4%; } 
+            .category-section > .movie-grid { padding: 0 4%; } 
+            
+            /* Rail cards scaled to fit 3-card density */
+            .movie-rail .movie-card { flex: 0 0 110px; } 
+            .movie-card:hover { transform: none; } 
+            .card-info { padding: 6px; }
+            .card-title { font-size: 0.75rem; }
+            .card-meta { font-size: 0.65rem; }
+            .card-actions { opacity: 1; } 
+        }
+    </style>
+</head>
+<body>
+
+    <header id="main-header">
+        <div class="logo kb-interactive" tabindex="0" role="button" aria-label="StreamIndex home" onclick="switchTab('home')">Stream<span>Index</span></div>
+       <nav>
+            <ul>
+                <li>
+                    <a href="downloads.html" class="nav-link">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        Downloads
+                    </a>
+                </li>
+                <li><button class="nav-link" id="nav-library" onclick="switchTab('library')">My Library</button></li>
+            </ul>
+        </nav>
+        <div class="user-profile kb-interactive" tabindex="0" role="button" id="user-btn" aria-label="Account" onclick="handleProfileClick()">
+            <div class="avatar" id="user-avatar">?</div>
+            <span id="username-display">Sign In</span>
+            
+            <div class="user-dropdown" id="user-dropdown">
+                <div class="profile-dropdown-header">
+                    <div class="avatar" id="dropdown-avatar-circle">?</div>
+                    <div class="profile-dropdown-info">
+                        <strong id="dropdown-username-text">Loading...</strong>
+                        <span id="dropdown-email-text">Loading...</span>
+                    </div>
+                </div>
+                <ul class="profile-action-list">
+                    <li id="admin-menu-item" style="display: none;">
+                        <button class="dropdown-item" type="button" style="color: #46d369; font-weight: 600;" onclick="openAdmin()">
+                            <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                            Admin Console
+                        </button>
+                    </li>
+                    <li><button class="dropdown-item" type="button" onclick="openSettings()">Edit Profile & Settings</button></li>
+                    <li><button class="dropdown-item" type="button" style="color: #ff4d4d; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 12px; margin-top: 4px;" onclick="signOutUser()">Log Out</button></li>
+                </ul>
+            </div>
+        </div>
+    </header>
+
+    <div id="gate-overlay" class="gate-overlay" role="alertdialog" aria-modal="true">
+        <div><h2 id="gate-title"></h2><p id="gate-msg"></p><button type="button" id="gate-action" class="btn btn-primary" style="display:none;margin-top:1.2rem" onclick="openUpdateLink()">Update now</button><div><button type="button" class="btn btn-secondary" style="margin-top:1.4rem" onclick="adminSignIn()">Admin sign in</button></div></div>
+    </div>
+
+    <div id="announce-bar" class="announce-bar" role="status" aria-live="polite">
+        <span id="announce-text"></span>
+        <button type="button" aria-label="Dismiss announcement" onclick="dismissAnnouncement()">&times;</button>
+    </div>
+
+    <main id="home" class="page-section active">
+
+        <section class="hero-carousel">
+            <div class="hero-slides-container" id="hero-slides-container"></div>
+
+            <div class="hero-content-wrapper">
+                <div class="hero-content" id="hero-content">
+                    <h1 class="hero-title" id="hero-title">Loading…</h1>
+                    <p class="hero-desc" id="hero-desc"></p>
+                    <div class="hero-actions">
+                        <button class="btn btn-primary" onclick="openPlayer('hero')">
+                            <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                            Play
+                        </button>
+                        <button class="btn btn-secondary" onclick="addToBookmarks('hero')">
+                            <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>
+                            Add to Library
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="hero-dots" id="hero-dots"></div>
+            <button class="hero-pause" id="hero-pause" type="button" aria-label="Pause slideshow" onclick="toggleAutoplay()">&#10073;&#10073;</button>
+        </section>
+
+        <div class="filter-bar">
+            <input type="search" id="search-input" class="search-input" placeholder="Search titles…" aria-label="Search titles" oninput="handleSearch()">
+            <div class="genre-chips" role="group" aria-label="Filter by type">
+                <button class="chip active" data-type="all" onclick="setGenreFilter('all', this)">All</button>
+                <button class="chip" data-type="movie" onclick="setGenreFilter('movie', this)">Movies</button>
+                <button class="chip" data-type="series" onclick="setGenreFilter('series', this)">TV Shows</button>
+            </div>
+        </div>
+
+        <section class="category-section" id="continue-section" style="display:none;">
+            <div class="rail-header">
+                <h2 class="category-title" id="continue-heading">Continue Watching</h2>
+                <button class="see-all" type="button" data-seeall="continue">See all <span class="chev" aria-hidden="true">&rsaquo;</span></button>
+            </div>
+            <div class="rail-wrap">
+                <button class="rail-nav prev" type="button" aria-label="Scroll Continue Watching left" data-scroll="continue-grid" data-dir="-1" hidden>&lsaquo;</button>
+                <div class="movie-rail" id="continue-grid" tabindex="0" role="group" aria-labelledby="continue-heading"></div>
+                <button class="rail-nav next" type="button" aria-label="Scroll Continue Watching right" data-scroll="continue-grid" data-dir="1" hidden>&rsaquo;</button>
+            </div>
+        </section>
+
+        <div id="rails-container"></div>
+
+        <section id="browse-view" style="display:none;">
+            <div class="browse-head">
+                <button class="back-btn" type="button" onclick="backToHome()"><span aria-hidden="true">&lsaquo;</span> Back</button>
+                <h2 class="browse-title" id="browse-title">Browse</h2>
+                <span class="browse-count" id="browse-count"></span>
+            </div>
+            <div class="category-section">
+                <div class="movie-grid" id="browse-grid"></div>
+            </div>
+            <div class="load-more-wrap">
+                <button class="btn btn-secondary" id="load-more" type="button" style="display:none;" onclick="loadMoreBrowse()">Load more</button>
+            </div>
+        </section>
+    </main>
+
+    <div id="library" class="page-section">
+        <div class="category-section">
+            <div class="rail-header">
+                <h2 class="category-title">My Library</h2>
+                <span class="see-all" id="library-count"></span>
+            </div>
+            <div class="movie-grid" id="library-grid">
+                <p class="empty-note">Your library is empty. Tap ★ on any poster to save it here.</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="detail-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-title" aria-hidden="true">
+        <div class="detail-card">
+            <button class="close-detail" type="button" onclick="closeDetail()" aria-label="Close details">&times;</button>
+            <div class="detail-hero">
+                <img id="detail-img" alt="" onerror="handleImgError(this)">
+            </div>
+            <div class="detail-body">
+                <h2 class="detail-title" id="detail-title"></h2>
+                <div class="detail-meta" id="detail-meta"></div>
+                <p class="detail-overview" id="detail-overview"></p>
+                <div class="detail-actions">
+                    <button class="btn btn-primary" onclick="playFromDetail()">
+                        <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                        Play
+                    </button>
+                    <button class="btn btn-secondary" onclick="addToBookmarks('detail')">Add to Library</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- UPDATED AUTH OVERLAY -->
+    <div id="auth-overlay" class="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+        <div class="auth-card">
+            <button class="auth-close" type="button" onclick="closeAuthModal()" aria-label="Close">&times;</button>
+            <h2 class="auth-title" id="auth-title">Sign In</h2>
+            <p class="auth-sub" id="auth-sub">Welcome back to StreamIndex.</p>
+            <form id="auth-form" onsubmit="submitAuth(event)">
+                <!-- USERNAME FIELD (Shown only during Sign Up) -->
+                <div class="auth-field" id="auth-username-group" style="display: none;">
+                    <label for="auth-username">Username</label>
+                    <input type="text" id="auth-username" autocomplete="username" placeholder="Choose a username (e.g. Alex_99)" minlength="3" maxlength="20">
+                </div>
+                <div class="auth-field" id="auth-email-group">
+                    <label for="auth-email">Email</label>
+                    <input type="email" id="auth-email" autocomplete="email" placeholder="name@example.com" required>
+                </div>
+                <!-- PASSWORD FIELD WITH SHOW/HIDE TOGGLE -->
+                <div class="auth-field">
+                    <label for="auth-password">Password</label>
+                    <div style="position: relative; display: flex; align-items: center;">
+                        <input type="password" id="auth-password" autocomplete="current-password" placeholder="At least 6 characters" required minlength="6" style="width: 100%; padding-right: 50px;">
+                        <button type="button" id="toggle-pw-btn" onclick="togglePasswordVisibility()" style="position: absolute; right: 10px; background: none; border: none; color: var(--text-sub); cursor: pointer; font-size: 0.78rem; font-weight: 600;">Show</button>
+                    </div>
+                </div>
+                <button type="button" class="auth-forgot" id="auth-forgot-btn" onclick="forgotPassword()">Forgot password?</button>
+                <p class="auth-error" id="auth-error"></p>
+                <button type="submit" class="btn btn-primary" id="auth-submit-btn" style="width:100%;">Sign In</button>
+            </form>
+            <div id="auth-google-wrap">
+                <div class="auth-divider">or</div>
+                <button type="button" class="btn-google" id="auth-google-btn" onclick="signInWithGoogle()">
+                    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.9 2.4 30.4 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.5 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.1 1.4-4.9 2.3-8.2 2.3-6.3 0-11.6-4-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
+                    Continue with Google
+                </button>
+            </div>
+            <p class="auth-switch" id="auth-switch-text">New to StreamIndex? <button type="button" onclick="toggleAuthMode()">Sign up now.</button></p>
+        </div>
+    </div>
+
+    <!-- Admin Slide-in Panel (Hidden by default) -->
+    <div id="admin-view" class="settings-panel">
+        <div class="settings-header">
+            <button class="settings-back" type="button" onclick="closeAdmin()">
+                <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px;"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                Back
+            </button>
+            <h2 style="font-size: 1.4rem; margin-left: auto; margin-right: auto; transform: translateX(-20px); color: #46d369;">Admin Console</h2>
+        </div>
+        <div class="settings-container">
+            
+            <div class="settings-section" style="border-color: rgba(70, 211, 105, 0.2); background: rgba(70, 211, 105, 0.02);">
+                <h3 style="color: #46d369;">User Management</h3>
+                <label>Ban User by Email</label>
+                <div class="settings-input-group">
+                    <input type="email" id="admin-ban-email" class="settings-input" placeholder="user@example.com">
+                    <button class="btn btn-primary" id="admin-ban-btn" onclick="adminBanUser()">Ban</button>
+                </div>
+                <div class="banned-head">
+                    <label>Banned Users</label>
+                    <button class="btn btn-secondary" type="button" onclick="loadBannedUsers()">Refresh</button>
+                </div>
+                <div id="admin-banned-list" aria-live="polite"></div>
+            </div>
+
+            <div class="settings-section" style="border-color: rgba(70, 211, 105, 0.2); background: rgba(70, 211, 105, 0.02);">
+                <h3 style="color: #46d369;">System Announcements</h3>
+                <label>Push Global Alert</label>
+                <div class="settings-input-group">
+                    <input type="text" id="admin-alert-text" class="settings-input" maxlength="500" placeholder="Maintenance tonight at midnight...">
+                    <button class="btn btn-secondary" id="admin-alert-btn" style="color: #46d369;" onclick="adminPushAlert()">Push</button>
+                </div>
+            </div>
+
+            <div class="settings-section admin-sec">
+                <h3>Stats</h3>
+                <div id="admin-stats" class="stat-grid"></div>
+                <label>Most-added titles</label>
+                <div id="admin-top"></div>
+            </div>
+
+            <div class="settings-section admin-sec">
+                <h3>Users</h3>
+                <div class="settings-input-group">
+                    <input type="text" id="admin-user-search" class="settings-input" placeholder="Search email or username">
+                    <button class="btn btn-secondary" type="button" onclick="loadUsers(true)">Search</button>
+                </div>
+                <div id="admin-users"></div>
+            </div>
+
+            <div class="settings-section admin-sec">
+                <h3>App Gate</h3>
+                <label><input type="checkbox" id="admin-maint-on"> Maintenance mode (admins bypass)</label>
+                <input type="text" id="admin-maint-msg" class="settings-input" maxlength="300" placeholder="Message shown to users">
+                <label>Update link (https only, shown on the "Update required" screen)</label>
+                <input type="text" id="admin-update-url" class="settings-input" maxlength="500" placeholder="https://example.com/streamindex.apk">
+                <label>Minimum app version</label>
+                <div class="settings-input-group">
+                    <input type="text" id="admin-min-version" class="settings-input" placeholder="e.g. 1.2.0 (blank = off)">
+                    <button class="btn btn-primary" id="admin-settings-btn" type="button" onclick="adminSaveSettings()">Save</button>
+                </div>
+            </div>
+
+            <div class="settings-section admin-sec">
+                <div class="banned-head"><h3>Audit Log</h3><button class="btn btn-secondary" type="button" onclick="loadAudit()">Refresh</button></div>
+                <div id="admin-audit"></div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Settings Slide-in Panel -->
+    <div id="settings-view" class="settings-panel">
+       <div class="settings-header">
+            <button class="settings-back" type="button" onclick="closeSettings()">
+                <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px;"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                Back
+            </button>
+            <h2 style="font-size: 1.4rem; margin-left: auto; margin-right: auto; transform: translateX(-20px);">Settings</h2>
+        </div>
+        <div class="settings-container">
+            
+            <div class="settings-section">
+                <h3>Profile</h3>
+                <label>Username</label>
+                <div class="settings-input-group">
+                    <input type="text" id="settings-username-input" class="settings-input" placeholder="Choose a username">
+                    <button class="btn btn-primary" onclick="saveUsername()">Save</button>
+                </div>
+            </div>
+
+            <div class="settings-section">
+                <h3>App Settings</h3>
+                <div class="settings-row">
+                    <label>Theme</label>
+                    <select id="theme-select" class="settings-input" style="max-width: 120px; padding: 6px 10px;" onchange="toggleTheme(this.value)">
+                        <option value="dark">Dark</option>
+                        <option value="light">Light</option>
+                    </select>
+                </div>
+                <div class="settings-row">
+                    <label>Download on Wi-Fi Only</label>
+                    <input type="checkbox" id="wifi-toggle" style="width: 20px; height: 20px; accent-color: var(--primary);">
+                </div>
+            </div>
+
+            <div class="settings-section">
+                <h3>Storage</h3>
+                <p style="font-size: 0.8rem; color: var(--text-sub); margin-bottom: 1rem;">Clears the web cache, the video seek-index cache and leftovers of unfinished downloads. Your downloads, subtitles, library, watch progress and login are not touched.</p>
+                <button class="btn btn-secondary" id="clear-cache-btn" style="width: 100%; justify-content: center;" onclick="clearAppCache()">Clear Cache</button>
+            </div>
+
+            <div class="settings-section danger-zone">
+                <h3>Danger Zone</h3>
+                <p style="color: var(--text-sub); font-size: 0.85rem; margin-bottom: 1rem;">Once you delete your account, there is no going back. Please be certain.</p>
+                <button class="btn" style="background: #ff4d4d; color: white; width: 100%; justify-content: center;" onclick="deleteAccount()">Delete Account</button>
+            </div>
+            
+        </div>
+    </div>
+
+    <div id="toast" class="toast">Action completed</div>
+
+    <!-- Injecting the hardened validation script here -->
+    <script src="username-validation.js"></script>
+
+    <script>
+        const SUPABASE_PROJECT_URL = 'https://iqmxvknctktpriijalic.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_IXicSQIcfL_yhFUgRH8Qfg_3qwmqqML';
+        let supabase = window.supabase || null;
+
+        const LocalStore = {
+            getList: (list) => JSON.parse(localStorage.getItem(`streamindex_${list}`) || '[]'),
+            setList: (list, data) => localStorage.setItem(`streamindex_${list}`, JSON.stringify(data)),
+            addToList: (list, movie) => {
+                const items = LocalStore.getList(list);
+                if (items.some(m => String(m.id) === String(movie.id))) return false;
+                items.push(movie);
+                LocalStore.setList(list, items);
+                return true;
+            },
+            removeFromList: (list, id) => {
+                let items = LocalStore.getList(list);
+                items = items.filter(m => String(m.id) !== String(id));
+                LocalStore.setList(list, items);
+                return items;
+            },
+            getAllProgress: () => JSON.parse(localStorage.getItem('streamindex_progress') || '{}'),
+            setAllProgress: (p) => localStorage.setItem('streamindex_progress', JSON.stringify(p)),
+            getMeta: () => JSON.parse(localStorage.getItem('streamindex_meta') || '{}'),
+            saveMeta: (movie) => {
+                const meta = LocalStore.getMeta();
+                meta[movie.id] = movie;
+                localStorage.setItem('streamindex_meta', JSON.stringify(meta));
+            }
+        };
+
+        async function fetchTMDB(path) {
+            try {
+                const proxyUrl = `${SUPABASE_PROJECT_URL}/functions/v1/tmdb-proxy?path=${encodeURIComponent(path)}`;
+                const res = await fetch(proxyUrl, {
+                    headers: {
+                        'apikey': SUPABASE_ANON_KEY,
+                        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
+                    }
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    console.error("TMDB Proxy Error:", data);
+                    throw new Error(data.error || `Proxy error: ${res.status}`);
+                }
+                return data;
+            } catch (err) {
+                console.error("fetchTMDB failed:", err);
+                throw err;
+            }
+        }
+
+        const TMDB_POSTER = 'https://image.tmdb.org/t/p/w500';
+        const TMDB_BACKDROP = 'https://image.tmdb.org/t/p/original';
+
+        let movies = [];
+        let heroMovies = [];
+
+        function mapTmdbItem(item) {
+            const isTv = item.media_type === 'tv' || (!item.media_type && !!item.name);
+            return {
+                id: item.id,
+                title: item.title || item.name || 'Untitled',
+                year: (item.release_date || item.first_air_date || '').slice(0, 4) || '—',
+                rating: item.vote_average ? item.vote_average.toFixed(1) : '—',
+                type: isTv ? 'series' : 'movie',
+                poster: item.poster_path ? TMDB_POSTER + item.poster_path : null,
+                backdrop: item.backdrop_path ? TMDB_BACKDROP + item.backdrop_path : null,
+                genreIds: item.genre_ids || [],
+                overview: item.overview || ''
+            };
+        }
+
+       const CATEGORIES = [
+            { key: 'trending',  title: 'Trending Now',     path: '/trending/all/week' },
+            { key: 'new',       title: 'New Arrivals',     path: '/movie/now_playing' },
+            { key: 'tv',        title: 'Popular TV Shows', path: '/tv/popular' },
+            { key: 'series',    title: 'Top Rated Series', path: '/tv/top_rated' },
+            { key: 'action',    title: 'Action',           path: '/discover/movie?with_genres=28&sort_by=popularity.desc' },
+            { key: 'anime',     title: 'Anime',            path: '/discover/tv?with_genres=16&with_original_language=ja&sort_by=popularity.desc' },
+            { key: 'animation', title: 'Animation',        path: '/discover/movie?with_genres=16&sort_by=popularity.desc' },
+            { key: 'romance',   title: 'Romance',          path: '/discover/movie?with_genres=10749&sort_by=popularity.desc' },
+            { key: 'kdrama',    title: 'K-Dramas',         path: '/discover/tv?with_original_language=ko&sort_by=popularity.desc' },
+            { key: 'comedy',    title: 'Comedy',           path: '/discover/movie?with_genres=35&sort_by=popularity.desc' },
+            { key: 'scifi',     title: 'Sci-Fi',           path: '/discover/movie?with_genres=878&sort_by=popularity.desc' },
+            { key: 'fantasy',   title: 'Fantasy',          path: '/discover/movie?with_genres=14&sort_by=popularity.desc' },
+            { key: 'thriller',  title: 'Thrillers',        path: '/discover/movie?with_genres=53&sort_by=popularity.desc' },
+            { key: 'horror',    title: 'Horror',           path: '/discover/movie?with_genres=27&sort_by=popularity.desc' }
+        ];
+
+        const catalogs = {};
+        CATEGORIES.forEach(c => { catalogs[c.key] = { items: [], pagesLoaded: 0, loading: false }; });
+
+        const genreNames = {};
+        async function loadGenreNames() {
+            try {
+                const [mv, tv] = await Promise.all([fetchTMDB('/genre/movie/list'), fetchTMDB('/genre/tv/list')]);
+                [...(mv.genres || []), ...(tv.genres || [])].forEach(g => { genreNames[g.id] = g.name; });
+            } catch (e) { console.warn(e); }
+        }
+
+        function catByKey(key) { return CATEGORIES.find(c => c.key === key); }
+
+        async function loadCategory(key, page = 1) {
+            const cat = catByKey(key);
+            const store = catalogs[key];
+            if (!cat || !store || store.loading) return [];
+            store.loading = true;
+            try {
+                const sep = cat.path.includes('?') ? '&' : '?';
+                const data = await fetchTMDB(`${cat.path}${sep}page=${page}`);
+                const items = (data.results || []).filter(i => i.media_type !== 'person').map(mapTmdbItem);
+                const known = new Set(store.items.map(m => m.id));
+                const fresh = items.filter(m => !known.has(m.id));
+                store.items.push(...fresh);
+                store.pagesLoaded = page;
+                store.totalPages = data.total_pages || 1;
+                mergeIntoMovies(fresh);
+                return fresh;
+            } finally { store.loading = false; }
+        }
+
+        function mergeIntoMovies(items) {
+            const known = new Set(movies.map(m => m.id));
+            items.forEach(m => { if (!known.has(m.id)) movies.push(m); });
+        }
+
+        async function initCatalog() {
+            const container = document.getElementById('rails-container');
+            CATEGORIES.forEach(cat => container.appendChild(buildRailSection(cat)));
+            CATEGORIES.forEach(cat => renderSkeletons(`grid-${cat.key}`));
+            loadGenreNames();
+            try {
+                const trending = await loadCategory('trending');
+                renderHero(trending.slice(0, 5));
+                renderGrid('grid-trending', catalogs.trending.items.slice(0, 18));
+                startSlideshow();
+            } catch (err) { console.error(err); }
+            observeRails();
+        }
+
+        function buildRailSection(cat) {
+            const section = document.createElement('section');
+            section.className = 'category-section'; section.id = `section-${cat.key}`; section.dataset.key = cat.key;
+            section.innerHTML = `
+                <div class="rail-header">
+                    <h2 class="category-title" id="heading-${cat.key}">${cat.title}</h2>
+                    <button class="see-all" type="button" data-seeall="${cat.key}">See all <span class="chev" aria-hidden="true">&rsaquo;</span></button>
+                </div>
+                <div class="rail-wrap">
+                    <button class="rail-nav prev" type="button" aria-label="Scroll left" data-scroll="grid-${cat.key}" data-dir="-1" hidden>&lsaquo;</button>
+                    <div class="movie-rail" id="grid-${cat.key}" tabindex="0" role="group"></div>
+                    <button class="rail-nav next" type="button" aria-label="Scroll right" data-scroll="grid-${cat.key}" data-dir="1" hidden>&rsaquo;</button>
+                </div>`;
+            return section;
+        }
+
+        function observeRails() {
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (!entry.isIntersecting) return;
+                    const key = entry.target.dataset.key;
+                    observer.unobserve(entry.target);
+                    if (catalogs[key].items.length > 0) return;
+                    loadCategory(key).then(() => renderGrid(`grid-${key}`, catalogs[key].items.slice(0, 18), 'Nothing here.')).catch(err => console.error(err));
+                });
+            }, { rootMargin: '400px 0px' });
+            document.querySelectorAll('#rails-container .category-section').forEach(s => { if (s.dataset.key !== 'trending') observer.observe(s); });
+        }
+
+        const FALLBACK_POSTER = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="450" viewBox="0 0 300 450"><rect width="300" height="450" fill="#18191b"/><text x="150" y="225" fill="#555" font-family="sans-serif" font-size="16" text-anchor="middle">No image</text></svg>');
+        function handleImgError(img) { img.onerror = null; img.src = FALLBACK_POSTER; }
+
+        let currentMovie = null; let currentUser = null; let bookmarks = []; let continueWatching = {}; let watchedMeta = {};
+
+        function loadStores() {
+            watchedMeta = LocalStore.getMeta();
+            const oldWl = LocalStore.getList('watchlater');
+            oldWl.forEach(m => LocalStore.addToList('bookmarks', m));
+            if (oldWl.length) LocalStore.setList('watchlater', []);
+            bookmarks = LocalStore.getList('bookmarks');
+            continueWatching = LocalStore.getAllProgress();
+        }
+
+        let isSignUpMode = false;
+        let isRecoveryMode = false;
+        const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+        const AUTH_REDIRECT = IS_NATIVE ? 'com.streamindex.app://auth-callback' : (location.origin + location.pathname);
+        let initAuthTries = 0;
+        async function initAuth() {
+            if (!supabase && window.supabase) supabase = window.supabase;
+            if (!supabase) {
+                if (++initAuthTries <= 8) setTimeout(initAuth, 1500);
+                return;
+            }
+            const { data: { session } } = await supabase.auth.getSession();
+            handleUserState(session?.user || null);
+            loadAnnouncement();
+            loadAppSettings();
+            supabase.auth.onAuthStateChange((event, session) => {
+                if (event === 'PASSWORD_RECOVERY') isRecoveryMode = true;
+                setTimeout(() => {
+                    handleUserState(session?.user || null);
+                    if (event === 'PASSWORD_RECOVERY') openRecoveryModal();
+                }, 0);
+            });
+            setupDeepLinks();
+        }
+
+        function setupDeepLinks() {
+            const AppPlugin = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App;
+            if (!IS_NATIVE || !AppPlugin) return;
+            AppPlugin.addListener('appUrlOpen', (ev) => { handleAuthCallbackUrl(ev && ev.url); });
+            if (typeof AppPlugin.getLaunchUrl === 'function') {
+                AppPlugin.getLaunchUrl().then((r) => { if (r && r.url) handleAuthCallbackUrl(r.url); }).catch(() => {});
+            }
+        }
+
+        async function handleAuthCallbackUrl(url) {
+            if (!url || url.indexOf('com.streamindex.app://auth-callback') !== 0 || !supabase) return;
+            try {
+                const BrowserPlugin = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Browser;
+                if (BrowserPlugin && BrowserPlugin.close) BrowserPlugin.close().catch(() => {});
+            } catch (e) { }
+            let parsed;
+            try { parsed = new URL(url); } catch (e) { return; }
+            const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+            const problem = parsed.searchParams.get('error_description') || hashParams.get('error_description');
+            if (problem) { showToast('That sign-in link could not be used. Please try again.'); return; }
+            const code = parsed.searchParams.get('code');
+            if (!code) return;
+            const { error } = await supabase.auth.exchangeCodeForSession(code);
+            if (error) showToast('That link expired or was opened on another device. Please sign in again.');
+        }
+
+        async function handleUserState(user) {
+            const before = currentUser?.id; currentUser = user || null;
+            const display = document.getElementById('username-display');
+            const avatar = document.getElementById('user-avatar');
+            const dropdown = document.getElementById('user-dropdown');
+            
+            if (!user) { currentIsAdmin = false; applyGate(); }
+            if (user) {
+                let username = user.user_metadata?.username || user.email?.split('@')[0] || 'User';
+                let isAdmin = false;
+                try {
+                    const { data: prof } = await supabase.from('profiles').select('username, role').eq('id', user.id).maybeSingle();
+                    if (prof) {
+                        if (prof.username) username = prof.username;
+                        if (prof.role === 'admin') isAdmin = true;
+                    }
+                } catch (e) { }
+                
+                const adminBtn = document.getElementById('admin-menu-item');
+                if (adminBtn) adminBtn.style.display = isAdmin ? 'block' : 'none';
+                currentIsAdmin = isAdmin; applyGate();
+                if (!isRecoveryMode && document.getElementById('auth-overlay').classList.contains('active')) closeAuthModal();
+                
+                // Update Main Header
+                display.innerText = username; 
+                avatar.innerText = username.charAt(0).toUpperCase();
+                
+                // Update Rich Dropdown
+                const ddAvatar = document.getElementById('dropdown-avatar-circle');
+                const ddUser = document.getElementById('dropdown-username-text');
+                const ddEmail = document.getElementById('dropdown-email-text');
+                if (ddAvatar) ddAvatar.innerText = username.charAt(0).toUpperCase();
+                if (ddUser) ddUser.innerText = username;
+                if (ddEmail) ddEmail.innerText = user.email || '';
+                
+                // Prefill Settings Input
+                const settingsUser = document.getElementById('settings-username-input');
+                if (settingsUser) settingsUser.value = username;
+                
+                dropdown.style.display = '';
+                if (before !== user.id) await loadCloudData();
+            } else {
+                display.innerText = 'Sign In'; 
+                avatar.innerText = '?';
+                dropdown.style.display = 'none'; 
+                dropdown.classList.remove('open');
+                if (before) { loadStores(); updateLibraryUI(); renderContinueWatching(); }
+            }
+            renderContinueWatching();
+        }
+
+        function handleProfileClick() { if (!currentUser) { openAuthModal(); return; } document.getElementById('user-dropdown').classList.toggle('open'); }
+        document.addEventListener('click', (e) => { const wrap = document.getElementById('user-btn'); if (wrap && !wrap.contains(e.target)) document.getElementById('user-dropdown').classList.remove('open'); });
+
+        function openAuthModal() { isSignUpMode = false; isRecoveryMode = false; updateAuthUI(); document.getElementById('auth-error').innerText = ''; document.getElementById('auth-overlay').classList.add('active'); }
+        function closeAuthModal() { isRecoveryMode = false; document.getElementById('auth-overlay').classList.remove('active'); document.getElementById('auth-form').reset(); updateAuthUI(); }
+        function openRecoveryModal() { isRecoveryMode = true; isSignUpMode = false; updateAuthUI(); document.getElementById('auth-error').innerText = ''; document.getElementById('auth-overlay').classList.add('active'); }
+        function toggleAuthMode() { isSignUpMode = !isSignUpMode; updateAuthUI(); }
+
+        function updateAuthUI() {
+            const rec = isRecoveryMode;
+            document.getElementById('auth-title').innerText = rec ? 'Set a New Password' : (isSignUpMode ? 'Create Account' : 'Sign In');
+            document.getElementById('auth-sub').innerText = rec ? 'Choose a new password for your account.' : (isSignUpMode ? 'Join StreamIndex.' : 'Welcome back to StreamIndex.');
+            document.getElementById('auth-submit-btn').innerText = rec ? 'Update Password' : (isSignUpMode ? 'Sign Up' : 'Sign In');
+            document.getElementById('auth-username-group').style.display = (isSignUpMode && !rec) ? 'block' : 'none';
+            document.getElementById('auth-email-group').style.display = rec ? 'none' : '';
+            document.getElementById('auth-email').required = !rec;
+            document.getElementById('auth-password').autocomplete = (isSignUpMode || rec) ? 'new-password' : 'current-password';
+            document.getElementById('auth-forgot-btn').style.display = (!isSignUpMode && !rec) ? '' : 'none';
+            document.getElementById('auth-google-wrap').style.display = rec ? 'none' : '';
+            document.getElementById('auth-switch-text').style.display = rec ? 'none' : '';
+            document.getElementById('auth-switch-text').innerHTML = isSignUpMode 
+                ? 'Already have an account? <button type="button" onclick="toggleAuthMode()">Sign in.</button>' 
+                : 'New to StreamIndex? <button type="button" onclick="toggleAuthMode()">Sign up now.</button>';
+        }
+
+        async function signInWithGoogle() {
+            if (!supabase && window.supabase) supabase = window.supabase;
+            const errEl = document.getElementById('auth-error');
+            if (!supabase) { errEl.innerText = 'Sign-in service unavailable. Check your connection and try again.'; return; }
+            const btn = document.getElementById('auth-google-btn');
+            errEl.innerText = ''; btn.disabled = true;
+            try {
+                const { data, error } = await supabase.auth.signInWithOAuth({
+                    provider: 'google',
+                    options: { redirectTo: AUTH_REDIRECT, skipBrowserRedirect: IS_NATIVE }
+                });
+                if (error) throw error;
+                if (IS_NATIVE) {
+                    const BrowserPlugin = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Browser;
+                    if (!BrowserPlugin) throw new Error('Google sign-in needs the Browser plugin (npm i @capacitor/browser, then cap sync).');
+                    await BrowserPlugin.open({ url: data.url });
+                }
+            } catch (err) {
+                errEl.innerText = err.message || 'Google sign-in failed.';
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function forgotPassword() {
+            if (!supabase && window.supabase) supabase = window.supabase;
+            const errEl = document.getElementById('auth-error');
+            if (!supabase) { errEl.innerText = 'Sign-in service unavailable. Check your connection and try again.'; return; }
+            const email = document.getElementById('auth-email').value.trim();
+            if (!email) { errEl.innerText = 'Enter your email above first, then tap Forgot password.'; return; }
+            errEl.innerText = '';
+            const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: AUTH_REDIRECT });
+            if (error) { errEl.innerText = error.message; return; }
+            showToast('If that email has an account, a reset link is on its way.');
+        }
+
+        function togglePasswordVisibility() {
+            const pwInput = document.getElementById('auth-password');
+            const toggleBtn = document.getElementById('toggle-pw-btn');
+            if (pwInput.type === 'password') {
+                pwInput.type = 'text';
+                toggleBtn.innerText = 'Hide';
+            } else {
+                pwInput.type = 'password';
+                toggleBtn.innerText = 'Show';
+            }
+        }
+
+        async function submitAuth(e) {
+            e.preventDefault();
+            if (!supabase && window.supabase) supabase = window.supabase;
+            if (!supabase) {
+                document.getElementById('auth-error').innerText = 'Sign-in service unavailable. Check your connection and try again.';
+                return;
+            }
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value;
+            const btn = document.getElementById('auth-submit-btn');
+            const errEl = document.getElementById('auth-error');
+            errEl.innerText = ''; btn.disabled = true; btn.innerText = 'Please wait…';
+
+            try {
+                if (isRecoveryMode) {
+                    const { error } = await supabase.auth.updateUser({ password });
+                    if (error) throw error;
+                    showToast('Password updated.');
+                    closeAuthModal();
+                    return;
+                }
+                if (isSignUpMode) {
+                    const rawUsername = document.getElementById('auth-username').value;
+                    const validation = window.validateUsername(rawUsername);
+                    
+                    if (!validation.valid) {
+                        throw new Error(validation.reason);
+                    }
+
+                    const { data: free, error: availErr } = await supabase.rpc('username_available', { p_username: validation.cleanUsername });
+                    if (!availErr && free === false) throw new Error('That username is taken or not allowed. Try another.');
+
+                    const { data, error } = await supabase.auth.signUp({ 
+                        email, 
+                        password,
+                        options: { data: { username: validation.cleanUsername }, emailRedirectTo: AUTH_REDIRECT }
+                    });
+                    
+                    if (error) throw error;
+
+                    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+                        throw new Error('An account with this email already exists. Sign in, or use Continue with Google.');
+                    }
+                    
+                    if (data.session) { 
+                        closeAuthModal(); 
+                    } else { 
+                        showToast('Check your email to confirm, then come back to the app.'); 
+                        closeAuthModal(); 
+                    }
+                } else {
+                    const { error } = await supabase.auth.signInWithPassword({ email, password });
+                    if (error) throw error;
+                    closeAuthModal();
+                }
+            } catch (err) { 
+                errEl.innerText = err.message || 'Authentication failed.'; 
+            } finally { 
+                btn.disabled = false; 
+                btn.innerText = isRecoveryMode ? 'Update Password' : (isSignUpMode ? 'Sign Up' : 'Sign In'); 
+            }
+        }
+
+        async function signOutUser() { if (!supabase) return; await supabase.auth.signOut(); showToast('Signed out'); }
+
+        async function loadCloudData() {
+            if (!currentUser || !supabase) return;
+            try {
+                const { data: lists } = await supabase.from('user_lists').select('list, movie').eq('user_id', currentUser.id);
+                const cloudBm = [];
+                (lists || []).forEach(row => { if (row.movie && (row.list === 'bookmarks' || row.list === 'watchlater')) cloudBm.push(row.movie); });
+                const merge = (local, cloud) => { const map = new Map(); cloud.forEach(m => map.set(String(m.id), m)); local.forEach(m => { if (!map.has(String(m.id))) map.set(String(m.id), m); }); return [...map.values()]; };
+                bookmarks = merge(bookmarks, cloudBm);
+                for (const m of bookmarks) await cloudAddToList('bookmarks', m);
+                LocalStore.setList('bookmarks', bookmarks);
+                updateLibraryUI();
+            } catch (err) { console.error(err); }
+        }
+
+        async function cloudAddToList(list, movie) { if (!supabase || !currentUser || !movie) return; await supabase.from('user_lists').upsert({ user_id: currentUser.id, list, media_id: String(movie.id), movie }, { onConflict: 'user_id,list,media_id' }); }
+        async function cloudRemoveFromList(list, movieId) { if (!supabase || !currentUser) return; await supabase.from('user_lists').delete().eq('user_id', currentUser.id).eq('list', list).eq('media_id', String(movieId)); }
+
+        // --- UI Setting Actions ---
+        function openSettings() {
+            document.getElementById('user-dropdown').classList.remove('open');
+            document.getElementById('settings-view').classList.add('active');
+        }
+        
+        function closeSettings() {
+            document.getElementById('settings-view').classList.remove('active');
+        }
+
+        function openAdmin() {
+            document.getElementById('user-dropdown').classList.remove('open');
+            document.getElementById('admin-view').classList.add('active');
+            loadAdminDashboard();
+        }
+        
+        function closeAdmin() {
+            document.getElementById('admin-view').classList.remove('active');
+        }
+
+        // Admin actions: the real permission check lives in the database functions
+        // (admin_ban_user / admin_push_alert). Hiding the menu item is cosmetic only.
+        async function adminBanUser() {
+            const input = document.getElementById('admin-ban-email');
+            const btn = document.getElementById('admin-ban-btn');
+            const email = input.value.trim().toLowerCase();
+            if (!email) return;
+            if (!supabase) { showToast('Service unavailable. Try again.'); return; }
+            if (!confirm(`Ban ${email}? They will be blocked from signing in.`)) return;
+            btn.disabled = true;
+            try {
+                const { error } = await supabase.rpc('admin_ban_user', { target_email: email });
+                if (error) { showToast(error.message || 'Ban failed.'); return; }
+                showToast(`Banned: ${email}`);
+                input.value = '';
+                loadBannedUsers();
+            } catch (e) {
+                showToast('Ban failed. Check your connection.');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function adminPushAlert() {
+            const input = document.getElementById('admin-alert-text');
+            const btn = document.getElementById('admin-alert-btn');
+            const text = input.value.trim();
+            if (!text) return;
+            if (text.length > 500) { showToast('Alert is too long (max 500 characters).'); return; }
+            if (!supabase) { showToast('Service unavailable. Try again.'); return; }
+            btn.disabled = true;
+            try {
+                const { error } = await supabase.rpc('admin_push_alert', { alert_text: text });
+                if (error) { showToast(error.message || 'Push failed.'); return; }
+                showToast('Alert published.');
+                input.value = '';
+                loadAnnouncement();
+            } catch (e) {
+                showToast('Push failed. Check your connection.');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function loadBannedUsers() {
+            const list = document.getElementById('admin-banned-list');
+            if (!list || !supabase) return;
+            const showMsg = (msg) => {
+                list.textContent = '';
+                const d = document.createElement('div');
+                d.className = 'banned-empty';
+                d.textContent = msg;
+                list.appendChild(d);
+            };
+            try {
+                const { data, error } = await supabase.rpc('admin_list_banned');
+                if (error) { showMsg(error.message || 'Could not load banned users.'); return; }
+                if (!data || data.length === 0) { showMsg('No banned users.'); return; }
+                list.textContent = '';
+                data.forEach((row) => {
+                    const r = document.createElement('div');
+                    r.className = 'banned-row';
+                    const name = document.createElement('span');
+                    name.textContent = row.email || '(no email)';
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'btn btn-secondary';
+                    btn.textContent = 'Unban';
+                    btn.addEventListener('click', () => adminUnbanUser(row.email, btn));
+                    r.appendChild(name);
+                    r.appendChild(btn);
+                    list.appendChild(r);
+                });
+            } catch (e) {
+                showMsg('Could not load banned users.');
+            }
+        }
+
+        async function adminUnbanUser(email, btn) {
+            if (!email || !supabase) return;
+            if (!confirm(`Unban ${email}? They will be able to sign in again.`)) return;
+            if (btn) btn.disabled = true;
+            try {
+                const { error } = await supabase.rpc('admin_unban_user', { target_email: email });
+                if (error) { showToast(error.message || 'Unban failed.'); if (btn) btn.disabled = false; return; }
+                showToast(`Unbanned: ${email}`);
+                loadBannedUsers();
+            } catch (e) {
+                showToast('Unban failed. Check your connection.');
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        // ---- Admin dashboard (all authority is enforced by DB functions) ----
+        const APP_VERSION = '1.0.0'; // set to the build number shipped in the app
+        let currentIsAdmin = false, appSettings = null, usersOffset = 0;
+        const mk = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+
+        async function adminRpc(fn, args) {
+            if (!supabase) { showToast('Service unavailable.'); return null; }
+            try {
+                const { data, error } = await supabase.rpc(fn, args || {});
+                if (error) { showToast(error.message || 'Request failed.'); return null; }
+                return data === null ? true : data;
+            } catch (e) { showToast('Request failed.'); return null; }
+        }
+
+        function verLess(a, b) {
+            const x = String(a || '0').split('.').map(n => parseInt(n) || 0), y = String(b || '0').split('.').map(n => parseInt(n) || 0);
+            for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d < 0; }
+            return false;
+        }
+
+        async function loadAppSettings() {
+            if (!supabase) return;
+            try {
+                const { data } = await supabase.from('app_settings').select('maintenance_mode, maintenance_message, min_app_version, update_url').eq('id', 1).maybeSingle();
+                if (data) { appSettings = data; applyGate(); }
+            } catch (e) { }
+        }
+
+        // UX gate only (a modified client could skip it); admins always bypass.
+        function applyGate() {
+            const g = document.getElementById('gate-overlay'); if (!g) return;
+            let title = '', msg = '', showUpdate = false;
+            if (appSettings && !currentIsAdmin) {
+                if (appSettings.maintenance_mode) { title = 'Be right back'; msg = appSettings.maintenance_message || 'We are doing maintenance. Please check back soon.'; }
+                else if (appSettings.min_app_version && verLess(APP_VERSION, appSettings.min_app_version)) { title = 'Update required'; msg = 'Please update StreamIndex to continue.'; showUpdate = !!appSettings.update_url; }
+            }
+            document.getElementById('gate-title').textContent = title;
+            document.getElementById('gate-msg').textContent = msg;
+            const act = document.getElementById('gate-action');
+            if (act) act.style.display = showUpdate ? 'inline-block' : 'none';
+            g.classList.toggle('show', !!title);
+            document.body.classList.toggle('gate-open', !!title);
+        }
+
+        let downloadServiceNative = null;
+        function getDownloadService() {
+            if (!downloadServiceNative && window.Capacitor && Capacitor.registerPlugin) {
+                try { downloadServiceNative = Capacitor.registerPlugin('DownloadServicePlugin'); } catch (e) { }
+            }
+            return downloadServiceNative;
+        }
+
+        // "Download on Wi-Fi only": saved here, and pushed to the native downloader, which checks it before every segment.
+        async function pushWifiSetting(on) {
+            const p = getDownloadService();
+            if (p && p.setWifiOnly) { try { await p.setWifiOnly({ enabled: on }); } catch (e) { } }
+        }
+       function initWifiToggle() {
+            const el = document.getElementById('wifi-toggle');
+            if (!el) return;
+            let on = false;
+            try { on = localStorage.getItem('streamindex_wifi_only') === '1'; } catch (e) { }
+            el.checked = on;
+            pushWifiSetting(on);
+            el.addEventListener('change', () => {
+                try { localStorage.setItem('streamindex_wifi_only', el.checked ? '1' : '0'); } catch (e) { }
+                pushWifiSetting(el.checked);
+                showToast(el.checked ? 'Downloads will use Wi-Fi only' : 'Downloads may use mobile data');
+            });
+        }
+
+        async function clearAppCache() {
+            const plugin = getDownloadService();
+            if (!plugin || !plugin.clearCache) { showToast('Clearing the cache only works in the app.'); return; }
+            if (!confirm('Clear cached data?\n\nYour downloads, subtitles, library, watch progress and login are not touched.')) return;
+
+            // Tell the native side which downloads are in use, so their files are never removed.
+            const names = [];
+            const addNames = (key, pick) => {
+                try {
+                    const v = JSON.parse(localStorage.getItem(key) || 'null');
+                    (Array.isArray(v) ? v : [v]).forEach(x => { const n = x && pick(x); if (n) names.push(n); });
+                } catch (e) { }
+            };
+            addNames('streamindex_active_job', j => j.fileName);
+            addNames('streamindex_download_queue', i => i.fileName);
+            addNames('streamindex_downloads', d => d.fileName);
+
+            const btn = document.getElementById('clear-cache-btn');
+            btn.disabled = true;
+            try {
+                const r = await plugin.clearCache({ protectedNames: names });
+                const mb = (Number(r && r.freedBytes) || 0) / 1048576;
+                showToast(mb >= 0.1 ? 'Cleared about ' + mb.toFixed(1) + ' MB' : 'Nothing to clear');
+            } catch (e) {
+                showToast('Could not clear the cache.');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        // Lets an admin get past maintenance mode. Admin rights are still checked by the database;
+        // anyone else who signs in just lands back on the gate.
+        async function adminSignIn() {
+            if (currentUser && supabase) { try { await supabase.auth.signOut(); } catch (e) { } }   // switch account
+            openAuthModal();
+        }
+
+        async function openUpdateLink() {
+            const url = appSettings && appSettings.update_url;
+            if (!url || !/^https:\/\//i.test(url)) return;   // the database only stores https links; checked again here
+            try {
+                const B = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Browser;
+                if (B && B.open) { await B.open({ url }); return; }
+            } catch (e) { }
+            window.location.href = url;
+        }
+
+        function loadAdminDashboard() { loadStats(); loadUsers(true); loadSettingsForm(); loadAudit(); loadBannedUsers(); }
+
+        async function loadStats() {
+            const box = document.getElementById('admin-stats'), top = document.getElementById('admin-top');
+            const d = await adminRpc('admin_stats'); box.textContent = ''; top.textContent = '';
+            if (!d || d === true) return;
+            [['Users', d.total_users], ['New 7d', d.new_7d], ['Active 7d', d.active_7d], ['Banned', d.banned], ['Admins', d.admins]].forEach(([k, v]) => {
+                const c = mk('div', null, 'stat-cell'); c.appendChild(mk('strong', String(v ?? 0))); c.appendChild(mk('small', k)); box.appendChild(c);
+            });
+            const t = d.top_titles || [];
+            if (!t.length) top.appendChild(mk('div', 'No data yet.', 'banned-empty'));
+            t.forEach(x => top.appendChild(mk('div', `${x.title || x.media_id} \u2014 ${x.count}`, 'banned-row')));
+        }
+
+        async function loadUsers(reset) {
+            const list = document.getElementById('admin-users');
+            if (reset) { usersOffset = 0; list.textContent = ''; }
+            const old = list.querySelector('.more-btn'); if (old) old.remove();
+            const q = document.getElementById('admin-user-search').value.trim();
+            const rows = await adminRpc('admin_list_users', { p_search: q, p_limit: 20, p_offset: usersOffset });
+            if (!Array.isArray(rows)) return;
+            if (reset && !rows.length) list.appendChild(mk('div', 'No users found.', 'banned-empty'));
+            rows.forEach(u => {
+                const r = mk('div', null, 'banned-row');
+                r.appendChild(mk('span', `${u.email || '(no email)'} \u00b7 ${u.username || '-'} \u00b7 ${u.role}${u.banned ? ' \u00b7 BANNED' : ''}`));
+                if (!(currentUser && currentUser.id === u.id)) {
+                    const b = mk('button', u.role === 'admin' ? 'Remove admin' : 'Make admin', 'btn btn-secondary');
+                    b.type = 'button';
+                    b.addEventListener('click', () => adminSetRole(u.email, u.role === 'admin' ? 'user' : 'admin'));
+                    r.appendChild(b);
+                }
+                list.appendChild(r);
+            });
+            usersOffset += rows.length;
+            if (rows.length === 20) { const m = mk('button', 'Load more', 'btn btn-secondary more-btn'); m.type = 'button'; m.addEventListener('click', () => loadUsers(false)); list.appendChild(m); }
+        }
+
+        async function adminSetRole(email, role) {
+            if (!email || !confirm(`${role === 'admin' ? 'Promote' : 'Demote'} ${email}?`)) return;
+            if (await adminRpc('admin_set_role', { target_email: email, new_role: role })) { showToast('Role updated.'); loadUsers(true); loadStats(); loadAudit(); }
+        }
+
+        async function loadSettingsForm() {
+            await loadAppSettings(); if (!appSettings) return;
+            document.getElementById('admin-maint-on').checked = !!appSettings.maintenance_mode;
+            document.getElementById('admin-maint-msg').value = appSettings.maintenance_message || '';
+            document.getElementById('admin-min-version').value = appSettings.min_app_version || '';
+            document.getElementById('admin-update-url').value = appSettings.update_url || '';
+        }
+
+        async function adminSaveSettings() {
+            const v = document.getElementById('admin-min-version').value.trim();
+            if (v && !/^\d+(\.\d+){0,3}$/.test(v)) { showToast('Version must look like 1.2.0'); return; }
+            const u = document.getElementById('admin-update-url').value.trim();
+            if (u && !/^https:\/\/\S+$/.test(u)) { showToast('Update link must start with https:// and have no spaces'); return; }
+            const btn = document.getElementById('admin-settings-btn'); btn.disabled = true;
+            const ok = await adminRpc('admin_update_settings', { p_maintenance: document.getElementById('admin-maint-on').checked, p_message: document.getElementById('admin-maint-msg').value.trim(), p_min_version: v, p_update_url: u });
+            btn.disabled = false;
+            if (ok) { showToast('Settings saved.'); await loadAppSettings(); loadAudit(); }
+        }
+
+        async function loadAudit() {
+            const list = document.getElementById('admin-audit');
+            const rows = await adminRpc('admin_list_audit', { p_limit: 30 }); list.textContent = '';
+            if (!Array.isArray(rows) || !rows.length) { list.appendChild(mk('div', 'No activity yet.', 'banned-empty')); return; }
+            rows.forEach(r => list.appendChild(mk('div', `${new Date(r.created_at).toLocaleString()} \u00b7 ${r.admin_email || '?'} \u00b7 ${r.action}${r.target ? ' \u2192 ' + r.target : ''}`, 'banned-row')));
+        }
+
+        // Announcement banner: shows the newest alert, remembers dismissal per alert id.
+        let currentAnnouncementId = null;
+        async function loadAnnouncement() {
+            if (!supabase && window.supabase) supabase = window.supabase;
+            if (!supabase) return;
+            try {
+                const { data, error } = await supabase.from('announcements')
+                    .select('id, message').order('id', { ascending: false }).limit(1).maybeSingle();
+                const bar = document.getElementById('announce-bar');
+                if (error || !data) { bar.classList.remove('show'); return; }
+                let dismissed = null;
+                try { dismissed = localStorage.getItem('si_dismissed_announcement'); } catch (e) {}
+                if (String(data.id) === dismissed) { bar.classList.remove('show'); return; }
+                currentAnnouncementId = data.id;
+                document.getElementById('announce-text').textContent = data.message;
+                bar.classList.add('show');
+            } catch (e) { }
+        }
+
+        function dismissAnnouncement() {
+            document.getElementById('announce-bar').classList.remove('show');
+            try { localStorage.setItem('si_dismissed_announcement', String(currentAnnouncementId)); } catch (e) {}
+        }
+
+        function toggleTheme(theme) {
+            if (theme === 'light') document.body.classList.add('theme-light');
+            else document.body.classList.remove('theme-light');
+            localStorage.setItem('streamindex_theme', theme);
+        }
+
+        async function saveUsername() {
+            if (!currentUser) return;
+            const input = document.getElementById('settings-username-input');
+            const rawName = input.value;
+            const validation = window.validateUsername ? window.validateUsername(rawName) : { valid: true, cleanUsername: rawName };
+            if (!validation.valid) { showToast(validation.reason); return; }
+            
+            const btn = input.nextElementSibling;
+            const oldText = btn.innerText;
+            btn.innerText = 'Saving...'; btn.disabled = true;
+            
+            try {
+                const { data: isFree, error: checkErr } = await supabase.rpc('username_available', { p_username: validation.cleanUsername });
+                if (checkErr) throw checkErr;
+                if (isFree === false) {
+                    const { data: myProfile } = await supabase.from('profiles').select('username').eq('id', currentUser.id).single();
+                    if (myProfile && myProfile.username !== validation.cleanUsername) throw new Error("That username is taken.");
+                }
+                
+                await supabase.auth.updateUser({ data: { username: validation.cleanUsername } });
+                const { error: updateErr } = await supabase.from('profiles').update({ username: validation.cleanUsername }).eq('id', currentUser.id);
+                if (updateErr) throw updateErr;
+                
+                showToast("Username updated!");
+                handleUserState(currentUser); 
+            } catch (e) {
+                showToast(e.message || "Failed to update username.");
+            } finally {
+                btn.innerText = oldText; btn.disabled = false;
+            }
+        }
+
+        async function deleteAccount() {
+            const typed = prompt('This permanently deletes your account and saved data. This cannot be undone.\n\nType DELETE to confirm.');
+            if (typed === null) return;
+            if (typed.trim() !== 'DELETE') { showToast('Cancelled: you must type DELETE to confirm.'); return; }
+            try {
+                const { error } = await supabase.rpc('delete_own_account');
+                if (error) throw error;
+            } catch (err) {
+                alert('Failed to delete account: ' + (err.message || 'unknown error'));
+                return;
+            }
+            // Account is gone: clear this device's copy of the user's data (downloads and theme are left alone).
+            try { ['streamindex_bookmarks', 'streamindex_progress', 'streamindex_meta'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+            bookmarks = []; continueWatching = {}; watchedMeta = {};
+            showToast('Account deleted successfully.');
+            try { await supabase.auth.signOut(); } catch (e) {}
+            closeSettings();
+            window.location.reload();
+        }
+
+        let lastFocusedElement = null; let activeGenre = 'all'; let searchQuery = '';
+        let slides = document.querySelectorAll('.hero-slide'); let dots = document.querySelectorAll('.dot'); let currentSlide = 0; let slideInterval; const autoPlayDelay = 7000; let autoplayEnabled = true;
+
+        function renderHero(items) {
+            heroMovies = items;
+            const slidesContainer = document.getElementById('hero-slides-container'); 
+            const dotsContainer = document.getElementById('hero-dots');
+            slidesContainer.innerHTML = ''; dotsContainer.innerHTML = '';
+            
+            const isMobile = window.innerWidth < 768;
+            
+            items.forEach((m, i) => {
+                const slide = document.createElement('div'); 
+                slide.className = 'hero-slide' + (i === 0 ? ' active' : '');
+                
+                const bgImage = isMobile ? (m.poster || m.backdrop || FALLBACK_POSTER) : (m.backdrop || m.poster || FALLBACK_POSTER);
+                
+                slide.innerHTML = `<img src="${bgImage}" alt="${escapeHtml(m.title)}" onerror="handleImgError(this)">`;
+                slidesContainer.appendChild(slide);
+                
+                const dot = document.createElement('div'); 
+                dot.className = 'dot kb-interactive' + (i === 0 ? ' active' : ''); 
+                dot.addEventListener('click', () => goToSlide(i)); 
+                dotsContainer.appendChild(dot);
+            });
+            slides = document.querySelectorAll('.hero-slide'); 
+            dots = document.querySelectorAll('.dot'); 
+            currentSlide = 0; 
+            updateHeroText(0);
+        }
+
+        function updateHeroText(index) {
+            const m = heroMovies[index]; if (!m) return;
+            const title = document.getElementById('hero-title'); const desc = document.getElementById('hero-desc');
+            title.innerText = m.title; desc.innerText = m.overview ? (m.overview.length > 200 ? m.overview.slice(0, 200) + '…' : m.overview) : '';
+            title.style.animation = 'none'; title.offsetHeight; title.style.animation = 'slideUp 0.8s ease-out';
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            // Initialize Theme
+            const savedTheme = localStorage.getItem('streamindex_theme') || 'dark';
+            if (savedTheme === 'light') {
+                document.body.classList.add('theme-light');
+                const ts = document.getElementById('theme-select');
+                if (ts) ts.value = 'light';
+            }
+
+            loadStores(); updateLibraryUI(); initWifiToggle(); initAuth(); await initCatalog(); renderContinueWatching(); initRails();
+            
+            window.addEventListener('scroll', () => {
+                const header = document.getElementById('main-header');
+                if (window.scrollY > 50) header.classList.add('scrolled');
+                else header.classList.remove('scrolled');
+            }, { passive: true });
+            
+            document.body.addEventListener('click', (e) => {
+                const seeAllBtn = e.target.closest('[data-seeall]'); if (seeAllBtn) { seeAll(seeAllBtn.dataset.seeall); return; }
+                const scrollBtn = e.target.closest('[data-scroll]'); if (scrollBtn) scrollRail(scrollBtn.dataset.scroll, Number(scrollBtn.dataset.dir));
+            });
+            document.getElementById('detail-modal').addEventListener('click', (e) => { if (e.target.id === 'detail-modal') closeDetail(); });
+            document.getElementById('auth-overlay').addEventListener('click', (e) => { if (e.target.id === 'auth-overlay') closeAuthModal(); });
+            
+            const carousel = document.querySelector('.hero-carousel');
+            let touchStartX = 0; let touchEndX = 0;
+            carousel.addEventListener('touchstart', e => { touchStartX = e.changedTouches[0].screenX; clearInterval(slideInterval); }, {passive: true});
+            carousel.addEventListener('touchend', e => { touchEndX = e.changedTouches[0].screenX; if (touchEndX < touchStartX - 50) nextSlide(); else if (touchEndX > touchStartX + 50) { currentSlide = (currentSlide - 1 + slides.length) % slides.length; updateSlide(currentSlide); } resetSlideshow(); }, {passive: true});
+        });
+
+        function startSlideshow() { clearInterval(slideInterval); if (!autoplayEnabled || slides.length < 2) return; slideInterval = setInterval(() => { if (document.hidden) return; nextSlide(); }, autoPlayDelay); }
+        function toggleAutoplay() { autoplayEnabled = !autoplayEnabled; const btn = document.getElementById('hero-pause'); btn.innerHTML = autoplayEnabled ? '&#10073;&#10073;' : '&#9654;'; if (autoplayEnabled) startSlideshow(); else clearInterval(slideInterval); }
+        function resetSlideshow() { startSlideshow(); }
+        function nextSlide() { if (slides.length === 0) return; currentSlide = (currentSlide + 1) % slides.length; updateSlide(currentSlide); }
+        function goToSlide(index) { currentSlide = index; updateSlide(currentSlide); resetSlideshow(); }
+        function updateSlide(index) { if (!slides[index]) return; slides.forEach(s => s.classList.remove('active')); dots.forEach(d => d.classList.remove('active')); slides[index].classList.add('active'); if (dots[index]) dots[index].classList.add('active'); updateHeroText(index); }
+
+        function escapeHtml(str) { return String(str == null ? '' : str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+
+        function buildMovieCard(m, progressPct, context = 'home') {
+            const card = document.createElement('div'); card.className = 'movie-card kb-interactive';
+            const title = escapeHtml(m.title); const overview = escapeHtml(m.overview) || 'No synopsis available for this title yet.';
+            let actionsHtml = '';
+            if (context === 'library') { actionsHtml = `<button class="icon-btn" type="button" onclick="event.stopPropagation(); openPlayer(${m.id})">▶</button><button class="icon-btn" type="button" onclick="event.stopPropagation(); removeFromSaved('library', ${m.id})">✖</button>`; } 
+            else if (context === 'continue') { actionsHtml = `<button class="icon-btn" type="button" onclick="event.stopPropagation(); openPlayer(${m.id})">▶</button><button class="icon-btn" type="button" onclick="event.stopPropagation(); removeFromContinueWatching('${m.id}')">✖</button>`; } 
+            else { actionsHtml = `<button class="icon-btn" type="button" onclick="event.stopPropagation(); openPlayer(${m.id})">▶</button><button class="icon-btn" type="button" onclick="event.stopPropagation(); addToBookmarks(${m.id})">★</button>`; }
+            card.innerHTML = `<img src="${m.poster || FALLBACK_POSTER}" class="poster" onerror="handleImgError(this)"><div class="card-overview"><div class="ov-title">${title}</div><div class="ov-text">${overview}</div></div><div class="card-actions">${actionsHtml}</div><div class="card-info"><div class="card-title">${title}</div><div class="card-meta"><span>${escapeHtml(m.year || '')}</span><span style="color: var(--accent);">★ ${escapeHtml(m.rating || '')}</span></div></div>`;
+            card.addEventListener('click', () => openDetail(m));
+            return card;
+        }
+
+        let detailMovie = null;
+        function openDetail(m) { if (!m) return; detailMovie = m; const img = document.getElementById('detail-img'); img.src = m.backdrop || m.poster || FALLBACK_POSTER; document.getElementById('detail-title').innerText = m.title; document.getElementById('detail-overview').innerText = m.overview || 'No synopsis available.'; document.getElementById('detail-modal').classList.add('active'); }
+        function closeDetail() { document.getElementById('detail-modal').classList.remove('active'); }
+        function playFromDetail() { const m = detailMovie; closeDetail(); if (m) openPlayer(m); }
+
+        function renderGrid(elementId, data, emptyMessage, context = 'home') {
+            const container = document.getElementById(elementId); if (!container) return; container.innerHTML = '';
+            if (!data || data.length === 0) { container.innerHTML = `<p class="empty-note">${emptyMessage || 'Nothing here yet.'}</p>`; return; }
+            const frag = document.createDocumentFragment(); data.forEach(m => frag.appendChild(buildMovieCard(m, null, context))); container.appendChild(frag); updateRailNav(elementId);
+        }
+
+        function renderSkeletons(elementId, count = 6) {
+            const container = document.getElementById(elementId); if (!container) return;
+            container.innerHTML = Array.from({ length: count }, () => '<div class="skeleton-card"><div class="skeleton-poster"></div></div>').join('');
+        }
+
+        function scrollRail(elementId, direction) { const rail = document.getElementById(elementId); if (!rail) return; rail.scrollBy({ left: direction * rail.clientWidth * 0.85, behavior: 'smooth' }); }
+        function updateRailNav(elementId) { const rail = document.getElementById(elementId); if (!rail) return; const wrap = rail.closest('.rail-wrap'); if (!wrap) return; const prev = wrap.querySelector('.rail-nav.prev'); const next = wrap.querySelector('.rail-nav.next'); const maxScroll = rail.scrollWidth - rail.clientWidth; if (prev) prev.hidden = rail.scrollLeft <= 4; if (next) next.hidden = rail.scrollLeft >= maxScroll - 4; }
+        function initRails() { document.querySelectorAll('.movie-rail').forEach(rail => { if (rail.dataset.bound) return; rail.dataset.bound = '1'; rail.addEventListener('scroll', () => updateRailNav(rail.id), { passive: true }); updateRailNav(rail.id); }); }
+
+        function openPlayer(movieData) {
+            if (typeof movieData === 'number' || typeof movieData === 'string') {
+                if (movieData === 'hero') movieData = heroMovies[currentSlide] || heroMovies[0];
+                else if (movieData === 'detail') movieData = detailMovie;
+                else movieData = resolveMovie(movieData);
+            }
+            if (!movieData) return;
+            currentMovie = movieData; LocalStore.saveMeta(movieData);
+            const type = (movieData.type === 'series' || movieData.type === 'tv') ? 'tv' : 'movie';
+            window.location.href = `watch.html?id=${encodeURIComponent(movieData.id)}&type=${type}`;
+        }
+
+        function renderContinueWatching() {
+            const section = document.getElementById('continue-section'); const grid = document.getElementById('continue-grid');
+            if (!section) return;
+
+            // 🔒 Guest Gate: Hide Continue Watching if not signed in
+            if (!currentUser) {
+                section.style.display = 'none';
+                return;
+            }
+
+            const byShow = new Map();
+            Object.keys(continueWatching).forEach(key => {
+                const baseId = String(key).indexOf('-s') === -1 ? key : String(key).slice(0, String(key).indexOf('-s'));
+                const cur = continueWatching[key]; const prev = byShow.get(baseId);
+                if (!prev || (cur.updatedAt || 0) > (prev.updatedAt || 0)) byShow.set(baseId, { ...cur, key });
+            });
+            const sortedList = Array.from(byShow.entries()).sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0));
+            if (sortedList.length === 0 || viewMode !== 'home') { section.style.display = 'none'; return; }
+            section.style.display = ''; grid.innerHTML = '';
+            const frag = document.createDocumentFragment();
+            sortedList.forEach(([baseId, entry]) => {
+                let movie = movies.find(m => String(m.id) === String(baseId)) || watchedMeta[baseId] || entry.movie;
+                if (!movie) return;
+                frag.appendChild(buildMovieCard(movie, entry.pct, 'continue'));
+            });
+            grid.appendChild(frag); updateRailNav('continue-grid');
+        }
+
+        async function removeFromContinueWatching(baseId) {
+            Object.keys(continueWatching).forEach(key => { if ((String(key).indexOf('-s') === -1 ? key : String(key).slice(0, String(key).indexOf('-s'))) === String(baseId)) delete continueWatching[key]; });
+            LocalStore.setAllProgress(continueWatching); renderContinueWatching(); showToast('Removed');
+        }
+
+        let viewMode = 'home'; let browseKey = null; let browseList = []; let searchTimer = null;
+        function handleSearch() { const raw = document.getElementById('search-input').value.trim(); clearTimeout(searchTimer); searchTimer = setTimeout(() => { runSearch(raw); }, 350); }
+        async function runSearch(raw) {
+            if (!raw && activeGenre === 'all') { backToHome(); return; }
+            viewMode = 'browse'; showBrowse(raw ? `Results for "${raw}"` : 'Browse', []);
+            let results = [];
+            if (raw) {
+                try { const data = await fetchTMDB(`/search/multi?query=${encodeURIComponent(raw)}&include_adult=false`); results = (data.results || []).filter(i => i.media_type !== 'person').map(mapTmdbItem); } 
+                catch (err) { results = movies.filter(m => m.title.toLowerCase().includes(raw.toLowerCase())); }
+            } else { results = movies.slice(); }
+            if (activeGenre !== 'all') results = results.filter(m => m.type === activeGenre);
+            showBrowse(raw ? `Results for "${raw}"` : 'Browse', results, 'Nothing matched.');
+        }
+
+        function setGenreFilter(type, btn) { activeGenre = type; document.querySelectorAll('.chip').forEach(c => c.classList.remove('active')); btn.classList.add('active'); runSearch(document.getElementById('search-input').value.trim()); }
+        
+        async function seeAll(key) {
+            viewMode = 'browse'; browseKey = key;
+            const cat = catByKey(key); if (!cat) return;
+            showBrowse(cat.title, catalogs[key].items, 'Loading…');
+            if (catalogs[key].items.length === 0) await loadCategory(key);
+            showBrowse(cat.title, catalogs[key].items, 'Nothing in this category.');
+        }
+
+        function showBrowse(title, list, emptyMessage) {
+            viewMode = 'browse'; document.querySelector('.hero-carousel').style.display = 'none'; document.getElementById('rails-container').style.display = 'none'; document.getElementById('continue-section').style.display = 'none'; document.getElementById('browse-view').style.display = '';
+            document.getElementById('browse-title').innerText = title; document.getElementById('browse-count').innerText = list.length ? `${list.length} titles` : '';
+            renderGrid('browse-grid', list, emptyMessage, 'home');
+            window.scrollTo({ top: 0, behavior: 'auto' });
+        }
+
+        function backToHome() { viewMode = 'home'; document.getElementById('browse-view').style.display = 'none'; document.querySelector('.hero-carousel').style.display = ''; document.getElementById('rails-container').style.display = ''; renderContinueWatching(); window.scrollTo({ top: 0, behavior: 'auto' }); }
+
+        function resolveMovie(movieId) { return movies.find(m => String(m.id) === String(movieId)) || currentMovie; }
+
+        function addToBookmarks(movieId) {
+            // 🔒 Guest Gate: Require sign-in to save titles
+            if (!currentUser) {
+                openAuthModal();
+                showToast('Sign in to save titles to your library');
+                return;
+            }
+
+            const movie = resolveMovie(movieId); if (!movie) return;
+            if (LocalStore.addToList('bookmarks', movie)) { bookmarks = LocalStore.getList('bookmarks'); cloudAddToList('bookmarks', movie); updateLibraryUI(); showToast(`Added to Library`); } else { showToast('Already in Library'); }
+        }
+
+        function removeFromSaved(list, movieId) { bookmarks = LocalStore.removeFromList('bookmarks', movieId); cloudRemoveFromList('bookmarks', movieId); updateLibraryUI(); showToast('Removed from Library'); }
+
+        function updateLibraryUI() { renderGrid('library-grid', bookmarks, 'Your library is empty. Tap ★ on any poster to save it here.', 'library'); const count = document.getElementById('library-count'); if (count) count.innerText = bookmarks.length ? `${bookmarks.length} saved` : ''; }
+
+        function switchTab(tabName) {
+            // 🔒 Guest Gate: Prevent guests from entering Library view
+            if (tabName === 'library' && !currentUser) {
+                openAuthModal();
+                showToast('Sign in to access your saved library');
+                return;
+            }
+
+            document.querySelectorAll('.page-section').forEach(el => el.classList.remove('active')); document.getElementById(tabName).classList.add('active'); document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('active')); document.getElementById(`nav-${tabName}`).classList.add('active'); if (tabName === 'library') updateLibraryUI(); window.scrollTo({ top: 0, behavior: 'auto' });
+        }
+
+        function showToast(msg) { const toast = document.getElementById('toast'); toast.innerText = msg; toast.classList.add('show'); setTimeout(() => toast.classList.remove('show'), 3000); }
+    </script>
+   <script>
+    if (typeof Capacitor !== 'undefined' && Capacitor.Plugins && Capacitor.Plugins.App) {
+        Capacitor.Plugins.App.addListener('backButton', ({ canGoBack }) => {
+            // 0. Close Admin if open
+            const adminView = document.getElementById('admin-view');
+            if (adminView && adminView.classList.contains('active')) {
+                closeAdmin();
+                return;
+            }
+
+            // 1. Close Settings if open
+            const settingsView = document.getElementById('settings-view');
+            if (settingsView && settingsView.classList.contains('active')) {
+                closeSettings();
+                return;
+            }
+            
+            // 2. Close Detail Modal if open
+            const detailModal = document.getElementById('detail-modal');
+            if (detailModal && detailModal.classList.contains('active')) {
+                closeDetail();
+                return;
+            }
+
+            // 3. Close Auth Modal if open
+            const authOverlay = document.getElementById('auth-overlay');
+            if (authOverlay && authOverlay.classList.contains('active')) {
+                closeAuthModal();
+                return;
+            }
+
+            // 4. Return to Home if in Browse view
+            const browseView = document.getElementById('browse-view');
+            if (browseView && browseView.style.display !== 'none') {
+                backToHome();
+                return;
+            }
+
+            // 5. Normal history back, or exit if at root
+            if (canGoBack) { 
+                window.history.back(); 
+            } else { 
+                Capacitor.Plugins.App.exitApp(); 
+            }
+        });
+    }
+    </script>
+<script src="pull-refresh.js"></script>
+</body>
+</html>
