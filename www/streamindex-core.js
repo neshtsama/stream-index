@@ -719,7 +719,7 @@
         isJobRunning, getActiveJob, loadJob: getActiveJob, isPaused, pauseActiveJob, pauseDownload: pauseActiveJob,
         resumeActiveJob, resumeDownload: resumeActiveJob, startJob, runJob, downloadHlsStream: runJob, cancelJob, cancelDownload: cancelJob,
         playOffline, playEpisodeFromList, deleteDownloadFiles, watchOfflineProgress, cancelActiveJob: cancelJob, parsePlaylist,
-        syncCompletedFromNative, DOWNLOAD_DIR, engineConfig: cfg
+        syncCompletedFromNative, cancelForegroundService, DOWNLOAD_DIR, engineConfig: cfg
     };
     window.SI = API;
     window.StreamIndexCore = API;

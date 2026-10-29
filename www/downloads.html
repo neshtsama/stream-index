@@ -594,7 +594,7 @@
                         SI.el('div', { class: 'card-sub', text: epStr }),
                         SI.el('button', {
                             type: 'button', class: 'card-del', text: 'Remove from Queue',
-                            onclick: (e) => { e.stopPropagation(); removeFromQueue(index); }
+                            onclick: (e) => { e.stopPropagation(); removeFromQueue(item.fileName); }
                         })
                     ])
                 ]);
@@ -671,15 +671,16 @@
         });
     }
 
-    function removeFromQueue(index) {
+    async function removeFromQueue(fileName) {
         if (!requireGuestGate('modify download queue')) return;
         const queue = SI.getQueue();
-        if (index >= 0 && index < queue.length) {
-            queue.splice(index, 1);
-            SI.saveQueue(queue);
-            showToast("Removed from queue");
-            renderDownloads();
-        }
+        const kept = queue.filter(q => q.fileName !== fileName);
+        if (kept.length === queue.length) return;
+        SI.saveQueue(kept);
+        showToast("Removed from queue");
+        renderDownloads();
+        // Also drop it from the native queue and delete its saved segment list.
+        try { await SI.cancelForegroundService(fileName); } catch (e) { }
     }
 
     let openDrawerKey = null;
