@@ -489,6 +489,12 @@
             </div>
 
             <div class="settings-section admin-sec">
+                <h3>Online now</h3>
+                <div id="admin-online" class="stat-grid"></div>
+                <div id="admin-online-names"></div>
+            </div>
+
+            <div class="settings-section admin-sec">
                 <h3>Stats</h3>
                 <div id="admin-stats" class="stat-grid"></div>
                 <label>Most-added titles</label>
@@ -1035,10 +1041,32 @@
             document.getElementById('user-dropdown').classList.remove('open');
             document.getElementById('admin-view').classList.add('active');
             loadAdminDashboard();
+            startOnlinePoll();
         }
         
         function closeAdmin() {
             document.getElementById('admin-view').classList.remove('active');
+            stopOnlinePoll();
+        }
+
+        // Live "who is online" panel: refreshes every 10 seconds while the admin console is open.
+        let onlineTimer = null;
+        function startOnlinePoll() { stopOnlinePoll(); loadOnline(); onlineTimer = setInterval(loadOnline, 10000); }
+        function stopOnlinePoll() { if (onlineTimer) { clearInterval(onlineTimer); onlineTimer = null; } }
+        async function loadOnline() {
+            if (document.visibilityState === 'hidden') return;
+            const box = document.getElementById('admin-online'), names = document.getElementById('admin-online-names');
+            if (!box || !names || !supabase) return;
+            try {
+                const { data, error } = await supabase.rpc('admin_active_users');
+                if (error || !data) return;
+                box.textContent = ''; names.textContent = '';
+                [['Online', data.total], ['Signed in', data.users], ['Guests', data.guests]].forEach(([k, v]) => {
+                    const c = mk('div', null, 'stat-cell'); c.appendChild(mk('strong', String(v ?? 0))); c.appendChild(mk('small', k)); box.appendChild(c);
+                });
+                const n = Array.isArray(data.usernames) ? data.usernames : [];
+                names.appendChild(mk('div', n.length ? n.join(', ') : 'No signed-in users online.', n.length ? 'banned-row' : 'banned-empty'));
+            } catch (e) { /* quiet: this refreshes on a timer */ }
         }
 
         // Admin actions: the real permission check lives in the database functions
@@ -1668,5 +1696,6 @@
     }
     </script>
 <script src="pull-refresh.js"></script>
+<script src="presence.js"></script>
 </body>
 </html>
