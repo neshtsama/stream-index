@@ -57,6 +57,7 @@
 
    /* ---------- Native Foreground Service Hooks ---------- */
     function startForegroundService(title, fileName, chunkUrls, referer) {
+        siTrace('startService', fileName);
         if (DownloadServicePlugin && typeof DownloadServicePlugin.startService === 'function') {
             const wifiOnly = (localStorage.getItem('streamindex_wifi_only') === '1');
             DownloadServicePlugin.startService({
@@ -334,7 +335,13 @@
     /* ---------- M3U8 Playlist Parsing & Engine Locks ---------- */
     function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     function readJson(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
-    function saveJob(job) { localStorage.setItem(JOB_KEY, JSON.stringify(job)); }
+    function siTrace(tag, extra) {
+        try { console.warn('[SI] ' + tag, extra || '', (new Error().stack || '').split('\n').slice(2, 6).map(function (l) { return l.trim().replace(/^at /, ''); }).join(' | ')); } catch (e) { }
+    }
+    function saveJob(job) {
+        if (!localStorage.getItem(JOB_KEY)) siTrace('job record CREATED', job && job.fileName);
+        localStorage.setItem(JOB_KEY, JSON.stringify(job));
+    }
     function getActiveJob() { return readJson(JOB_KEY); }
     function writeLock(owner) { localStorage.setItem(LOCK_KEY, JSON.stringify({ owner: owner, ts: Date.now() })); }
     function ownsLock(owner) { const l = readJson(LOCK_KEY); return !!(l && l.owner === owner); }
@@ -526,6 +533,7 @@
                    if (status === 'progress') {
                         // A trailing progress event after Pause must not flip the UI back to Downloading.
                         if (isPaused()) return;
+                        if (!getActiveJob()) return;   // job was cancelled or finished: a late message must not recreate it
                         job.pct = msg.pct || 0;
                         job.waiting = /^Waiting for (Wi-Fi|network)/.test(msg.message || '');
                         job.waitingText = msg.message || '';
@@ -661,6 +669,7 @@
     }
 
     async function cancelJob() {
+        siTrace('cancelJob', (getActiveJob() || {}).fileName);
         localStorage.setItem(PAUSE_KEY, '1');
         broadcast('streamindex:statechange', getActiveJob());
         const job = getActiveJob();

@@ -617,22 +617,79 @@
             }
         };
 
-        async function fetchTMDB(path) {
+        // ---- TMDB response cache: pages open instantly instead of refetching on every navigation ----
+        // Fresh for 30 min; up to 12 h old it is shown immediately and refreshed in the background;
+        // older entries are refetched, and used only if the network fails. Searches are never cached.
+        const TMDB_CACHE_PREFIX = 'si_tmdb:';
+        const TMDB_FRESH_MS = 30 * 60 * 1000;
+        const TMDB_STALE_MS = 12 * 60 * 60 * 1000;
+        const TMDB_MAX_ENTRIES = 40;
+        const TMDB_MAX_CHARS = 1500000;   // total cache budget, so it can never crowd out login/queue/download state
+        const tmdbInflight = {};
+        function tmdbCacheable(path) { return !/^\/search/.test(path); }
+        function tmdbCacheRead(path) {
             try {
-                const proxyUrl = `${SUPABASE_PROJECT_URL}/functions/v1/tmdb-proxy?path=${encodeURIComponent(path)}`;
-                const res = await fetch(proxyUrl, {
-                    headers: {
-                        'apikey': SUPABASE_ANON_KEY,
-                        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
+                const raw = localStorage.getItem(TMDB_CACHE_PREFIX + path);
+                if (!raw) return null;
+                const e = JSON.parse(raw);
+                return (e && typeof e.t === 'number' && e.d) ? e : null;
+            } catch (err) { return null; }
+        }
+        function tmdbCachePrune(keep) {
+            try {
+                const rows = [];
+                let total = 0;
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (k && k.indexOf(TMDB_CACHE_PREFIX) === 0) {
+                        const v = localStorage.getItem(k) || '';
+                        let t = 0; try { t = JSON.parse(v).t || 0; } catch (err) { }
+                        rows.push([k, t, k.length + v.length]);
+                        total += k.length + v.length;
                     }
-                });
-                const data = await res.json();
-                if (!res.ok) {
-                    console.error("TMDB Proxy Error:", data);
-                    throw new Error(data.error || `Proxy error: ${res.status}`);
                 }
-                return data;
-            } catch (err) {
+                rows.sort((a, b) => a[1] - b[1]);   // oldest first
+                let i = 0;
+                while (i < rows.length && (rows.length - i > keep || total > TMDB_MAX_CHARS)) {
+                    localStorage.removeItem(rows[i][0]);
+                    total -= rows[i][2];
+                    i++;
+                }
+            } catch (err) { }
+        }
+        function tmdbCacheWrite(path, data) {
+            const value = JSON.stringify({ t: Date.now(), d: data });
+            try { localStorage.setItem(TMDB_CACHE_PREFIX + path, value); }
+            catch (err) {
+                tmdbCachePrune(10);   // storage full: keep only the 10 newest entries and try once more
+                try { localStorage.setItem(TMDB_CACHE_PREFIX + path, value); } catch (e2) { }
+            }
+            tmdbCachePrune(TMDB_MAX_ENTRIES);
+        }
+        async function fetchTMDBNetwork(path) {
+            const proxyUrl = `${SUPABASE_PROJECT_URL}/functions/v1/tmdb-proxy?path=${encodeURIComponent(path)}`;
+            const res = await fetch(proxyUrl, {
+                headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${SUPABASE_ANON_KEY}` }
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error((data && data.error) || `Proxy error: ${res.status}`);
+            if (tmdbCacheable(path)) tmdbCacheWrite(path, data);
+            return data;
+        }
+        function fetchTMDBShared(path) {
+            if (!tmdbInflight[path]) tmdbInflight[path] = fetchTMDBNetwork(path).finally(() => { delete tmdbInflight[path]; });
+            return tmdbInflight[path];
+        }
+        async function fetchTMDB(path) {
+            const cached = tmdbCacheable(path) ? tmdbCacheRead(path) : null;
+            if (cached) {
+                const age = Date.now() - cached.t;
+                if (age < TMDB_FRESH_MS) return cached.d;
+                if (age < TMDB_STALE_MS) { fetchTMDBShared(path).catch(() => { }); return cached.d; }
+            }
+            try { return await fetchTMDBShared(path); }
+            catch (err) {
+                if (cached) return cached.d;   // offline or proxy down: an old answer beats an empty page
                 console.error("fetchTMDB failed:", err);
                 throw err;
             }

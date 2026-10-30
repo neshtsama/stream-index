@@ -68,6 +68,29 @@ class DownloadServicePlugin : Plugin() {
         }
     }
 
+    // Android 13+ keeps a freshly installed app's notifications switched off until it asks.
+    // Ask once, the first time a download starts (not at launch, next to the battery prompt).
+    private fun askNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val act = activity ?: return
+        try {
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                act, android.Manifest.permission.POST_NOTIFICATIONS
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (granted) return
+            val prefs = context.getSharedPreferences("streamindex_prefs", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("notif_prompt_asked", false)) return
+            prefs.edit().putBoolean("notif_prompt_asked", true).apply()
+            act.runOnUiThread {
+                try {
+                    androidx.core.app.ActivityCompat.requestPermissions(
+                        act, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4207
+                    )
+                } catch (e: Exception) { }
+            }
+        } catch (e: Exception) { }
+    }
+
     @PluginMethod
     fun startService(call: PluginCall) {
         val title = call.getString("title", "StreamIndex Download")
@@ -99,6 +122,8 @@ class DownloadServicePlugin : Plugin() {
             call.reject("Could not write segment list: ${e.message}")
             return
         }
+
+        askNotificationPermissionOnce()
 
         val appContext = context.applicationContext
         val intent = Intent(appContext, DownloadService::class.java).apply {
