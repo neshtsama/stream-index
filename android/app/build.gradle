@@ -16,10 +16,26 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Release signing. The key and passwords live OUTSIDE the project, in %USERPROFILE%\.gradle\gradle.properties,
+    // so they can never be committed or zipped with the source. Without them a release build is simply unsigned.
+    signingConfigs {
+        release {
+            def storePath = project.findProperty('STREAMINDEX_STORE_FILE')
+            if (storePath) {
+                storeFile file(storePath)
+                storePassword project.findProperty('STREAMINDEX_STORE_PASSWORD')
+                keyAlias project.findProperty('STREAMINDEX_KEY_ALIAS') ?: 'streamindex'
+                keyPassword project.findProperty('STREAMINDEX_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (project.findProperty('STREAMINDEX_STORE_FILE')) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }
