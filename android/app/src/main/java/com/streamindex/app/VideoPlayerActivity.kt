@@ -23,6 +23,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -387,7 +388,13 @@ class VideoPlayerActivity : AppCompatActivity() {
                 .build()
 
             player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
-            playerView.player = player
+            // Previous always goes to the previous episode (the stock button first restarts
+            // the current one when more than 3 s have played).
+            playerView.player = object : ForwardingPlayer(player) {
+                override fun seekToPrevious() {
+                    if (hasPreviousMediaItem()) seekToPreviousMediaItem() else super.seekToPrevious()
+                }
+            }
 
             // Ensure PlayerView renders subtitle cues over the video
             playerView.subtitleView?.setUserDefaultStyle()
@@ -455,6 +462,25 @@ class VideoPlayerActivity : AppCompatActivity() {
                             Toast.LENGTH_SHORT
                         ).show()
                         player.seekTo(saved)
+                    }
+                }
+
+                override fun onPositionDiscontinuity(
+                    oldPosition: Player.PositionInfo,
+                    newPosition: Player.PositionInfo,
+                    reason: Int
+                ) {
+                    if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex) return
+                    val left = playlistFiles.getOrNull(oldPosition.mediaItemIndex) ?: return
+                    if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+                        // Finished: forget its resume point so going back starts it from 0.
+                        clearProgress(left)
+                        reportToApp(left, 0L, C.TIME_UNSET, true)
+                    } else if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                        // Left with Next/Previous: remember where it was.
+                        val dur = TsIndexBuilder.cachedIndex(left, cacheDir)?.let { it.durationUs / 1000L } ?: C.TIME_UNSET
+                        persistProgress(left, oldPosition.positionMs, dur)
+                        reportToApp(left, oldPosition.positionMs, dur, false)
                     }
                 }
 
