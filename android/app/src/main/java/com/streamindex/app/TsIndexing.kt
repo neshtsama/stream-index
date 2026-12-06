@@ -14,6 +14,7 @@ import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.SeekPoint
 import androidx.media3.extractor.TrackOutput
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.ts.TsExtractor
 import java.io.BufferedInputStream
 import java.io.DataInputStream
@@ -52,7 +53,7 @@ object TsIndexBuilder {
             }
 
             val started = System.currentTimeMillis()
-            val built = build(file)
+            val built = if (Fmp4IndexBuilder.isFmp4(file)) Fmp4IndexBuilder.build(file) else build(file)
             if (built == null) {
                 Log.w(TAG, "could not build an index for ${file.name}; seeking disabled")
                 return null
@@ -353,8 +354,12 @@ class TsIndexExtractorsFactory(private val cacheRoot: File) : ExtractorsFactory 
         if (path != null) {
             val index = TsIndexBuilder.loadOrBuild(File(path), cacheRoot)
             if (index != null) {
+                val wantFmp4 = Fmp4IndexBuilder.isFmp4(File(path))
                 val tsExtractor = defaults.createExtractors(uri, responseHeaders)
-                    .firstOrNull { it.underlyingImplementation is TsExtractor }
+                    .firstOrNull {
+                        if (wantFmp4) it.underlyingImplementation is FragmentedMp4Extractor
+                        else it.underlyingImplementation is TsExtractor
+                    }
                 if (tsExtractor != null) {
                     return arrayOf<Extractor>(IndexedTsExtractor(tsExtractor, index))
                 }

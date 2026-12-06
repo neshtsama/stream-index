@@ -2,6 +2,7 @@ package com.streamindex.app
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -25,6 +26,9 @@ class MainActivity : BridgeActivity() {
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
+    @Volatile
+    private var lastNotifiedStreamUrl: String? = null
+
     public override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(NativePlayerPlugin::class.java)
         registerPlugin(DownloadServicePlugin::class.java)
@@ -45,6 +49,7 @@ class MainActivity : BridgeActivity() {
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         settings.javaScriptCanOpenWindowsAutomatically = true
         settings.setSupportMultipleWindows(true)
+        val webViewUserAgent = settings.userAgentString
 
         // 2. NATIVE WEBCHROMECLIENT (Ad Blocker + Fullscreen Support)
         webView.webChromeClient = object : WebChromeClient() {
@@ -91,12 +96,17 @@ class MainActivity : BridgeActivity() {
         // 3. CATCH VIDEO STREAMS & BLOCK SNEAKY REDIRECTS
         webView.webViewClient = object : BridgeWebViewClient(bridge) {
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                lastNotifiedStreamUrl = null
+                super.onPageStarted(view, url, favicon)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString()
                 if (url != null &&
                     (url.startsWith("intent://") || url.startsWith("market://") || url.contains("adsystem"))
                 ) {
-                    Log.d("StreamIndexNative", "Blocked sneaky ad redirect: $url")
+                    Log.d("StreamIndexNative", "Blocked sneaky ad redirect:$url")
                     return true
                 }
                 return super.shouldOverrideUrlLoading(view, request)
@@ -104,17 +114,68 @@ class MainActivity : BridgeActivity() {
 
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val url = request?.url?.toString()
-                if (url != null) {
+                if (url != null && !url.startsWith("blob:") && !url.startsWith("data:")) {
                     val lowerCaseUrl = url.lowercase()
-                    if (lowerCaseUrl.contains(".m3u8") && !lowerCaseUrl.startsWith("blob:")) {
-                        Log.d("StreamIndexNative", "Intercepted m3u8 stream: $url")
-                        val safeUrl = JSONObject.quote(url)
-                        runOnUiThread {
-                            if (!isFinishing && !isDestroyed) {
-                                val js = "if (typeof window.onNativeM3u8Found === 'function') { " +
-                                    "window.onNativeM3u8Found($safeUrl); " +
-                                    "}"
-                                view?.evaluateJavascript(js, null)
+                    val pathOnly = lowerCaseUrl.substringBefore('?')
+                    val rawHeaders = request.requestHeaders ?: emptyMap()
+                    val accept = rawHeaders.entries
+                        .firstOrNull { it.key.equals("Accept", ignoreCase = true) }?.value ?: ""
+
+                    // Reset deduplication when navigating to a new embed iframe/episode across all servers
+                    if (accept.contains("text/html", ignoreCase = true) &&
+                        (lowerCaseUrl.contains("/embed/") ||
+                            lowerCaseUrl.contains("vidlink.pro/") ||
+                            lowerCaseUrl.contains("vidsrc.") ||
+                            lowerCaseUrl.contains("vsrc.su/") ||
+                            lowerCaseUrl.contains("smashystream") ||
+                            lowerCaseUrl.contains("playere.php"))
+                    ) {
+                        lastNotifiedStreamUrl = null
+                    }
+
+                    val isHlsManifest = lowerCaseUrl.contains(".m3u8") ||
+                        accept.contains("mpegurl", ignoreCase = true) ||
+                        (pathOnly.contains("/pl/") && lowerCaseUrl.contains("token="))
+
+                    val isDirectMp4 = pathOnly.endsWith(".mp4")
+
+                    if (isHlsManifest || isDirectMp4) {
+                        if (url != lastNotifiedStreamUrl) {
+                            lastNotifiedStreamUrl = url
+                            val streamType = if (isHlsManifest) "HLS" else "MP4"
+                            Log.d("StreamIndexNative", "Intercepted $streamType stream: $url")
+
+                            val headerObj = JSONObject()
+                            val skipHeaders = setOf(
+                                "host",
+                                "connection",
+                                "content-length",
+                                "accept-encoding",
+                                "range"
+                            )
+
+                            for ((k, v) in rawHeaders) {
+                                if (!k.isNullOrBlank() && !v.isNullOrBlank() && k.lowercase() !in skipHeaders) {
+                                    headerObj.put(k, v)
+                                }
+                            }
+                            if (!rawHeaders.keys.any { it.equals("User-Agent", ignoreCase = true) } && !webViewUserAgent.isNullOrBlank()) {
+                                headerObj.put("User-Agent", webViewUserAgent)
+                            }
+                            val cookies = try { CookieManager.getInstance().getCookie(url) } catch (e: Exception) { null }
+                            if (!cookies.isNullOrBlank() && !rawHeaders.keys.any { it.equals("Cookie", ignoreCase = true) }) {
+                                headerObj.put("Cookie", cookies)
+                            }
+
+                            val safeUrl = JSONObject.quote(url)
+                            val safeHeaders = JSONObject.quote(headerObj.toString())
+                            runOnUiThread {
+                                if (!isFinishing && !isDestroyed) {
+                                    val js = "if (typeof window.onNativeM3u8Found === 'function') { " +
+                                        "window.onNativeM3u8Found($safeUrl, JSON.parse($safeHeaders)); " +
+                                        "}"
+                                    view?.evaluateJavascript(js, null)
+                                }
                             }
                         }
                     }

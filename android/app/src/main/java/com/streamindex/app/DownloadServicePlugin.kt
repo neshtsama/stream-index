@@ -12,8 +12,8 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
-import java.io.File
 import org.json.JSONArray
+import java.io.File
 
 @CapacitorPlugin(name = "DownloadServicePlugin")
 class DownloadServicePlugin : Plugin() {
@@ -57,8 +57,11 @@ class DownloadServicePlugin : Plugin() {
         val tmp = File(dir, "$fileName.chunks.tmp")
         tmp.bufferedWriter().use { w ->
             for (i in 0 until urls.length()) {
-                w.write(urls.getString(i))
-                w.newLine()
+                val line = urls.optString(i, "").trim()
+                if (line.isNotEmpty()) {
+                    w.write(line)
+                    w.newLine()
+                }
             }
         }
         val target = File(dir, "$fileName.chunks")
@@ -96,6 +99,7 @@ class DownloadServicePlugin : Plugin() {
         val title = call.getString("title", "StreamIndex Download")
         val fileName = call.getString("fileName")?.let { File(it).name }
         val referer = call.getString("referer", "")
+        val headersJson = call.getString("headersJson", "") ?: ""
         val chunkUrlsArray = call.getArray("chunkUrls")
 
         // Sync wifiOnly setting whenever a download is started
@@ -130,6 +134,7 @@ class DownloadServicePlugin : Plugin() {
             putExtra("title", title)
             putExtra("fileName", fileName)
             putExtra("referer", referer)
+            putExtra("headersJson", headersJson)
         }
 
         try {
@@ -155,9 +160,11 @@ class DownloadServicePlugin : Plugin() {
         try {
             writeChunkFile(fileName, chunkUrlsArray)
             DownloadService.enqueue(
-                downloadDir(), fileName,
+                downloadDir(),
+                fileName,
                 call.getString("title", "StreamIndex Download") ?: "StreamIndex Download",
-                call.getString("referer", "") ?: ""
+                call.getString("referer", "") ?: "",
+                call.getString("headersJson", "") ?: ""
             )
             call.resolve()
         } catch (e: Exception) {
@@ -189,7 +196,9 @@ class DownloadServicePlugin : Plugin() {
             if (!fileName.isNullOrEmpty()) {
                 val name = File(fileName).name
                 val dir = downloadDir()
-                listOf(name, "$name.state", "$name.chunks").forEach { File(dir, it).delete() }
+                listOf(name, "$name.vtt", "$name.state", "$name.state.tmp", "$name.chunks").forEach {
+                    File(dir, it).delete()
+                }
                 DownloadService.removeQueued(dir, name)
             }
         }
@@ -265,6 +274,7 @@ class DownloadServicePlugin : Plugin() {
             remove(video)
             remove(File(dir, "$base.vtt"))
             remove(File(dir, "$base.state"))
+            remove(File(dir, "$base.state.tmp"))
             remove(File(dir, "$base.chunks"))
         }
 

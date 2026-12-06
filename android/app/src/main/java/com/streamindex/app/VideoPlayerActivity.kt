@@ -403,9 +403,9 @@ class VideoPlayerActivity : AppCompatActivity() {
 
                 val vttFile = sequenceOf(
                     File("${file.absolutePath}.vtt"),
-                    File(file.absolutePath.replace(Regex("(?i)\\.ts$"), ".vtt")),
+                    File(file.absolutePath.replace(Regex("(?i)\\.(ts|mp4)$"), ".vtt")),
                     File(file.parentFile?.parent, file.name + ".vtt"),
-                    File(file.parentFile?.parent, file.name.replace(Regex("(?i)\\.ts$"), ".vtt")),
+                    File(file.parentFile?.parent, file.name.replace(Regex("(?i)\\.(ts|mp4)$"), ".vtt")),
                     File(file.parentFile, file.name + ".vtt")
                 ).firstOrNull { it.exists() && it.isFile }
 

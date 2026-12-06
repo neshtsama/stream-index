@@ -120,7 +120,7 @@
     <div class="bar-group">
         <span class="source-state"><span class="dot" id="state-dot"></span><span id="state-text">Online</span></span>
         <div class="dropdown-wrap">
-            <button class="pill" id="server-btn" type="button">Server 1 (VidLink) ▾</button>
+            <button class="pill" id="server-btn" type="button">Server 1 (Vidbar) ▾</button>
             <div class="dropdown-menu" id="server-dropdown"></div>
         </div>
     </div>
@@ -272,32 +272,52 @@
     let currentSeasonEpisodes = [];
     let activeServerId = 1;
     let capturedStreamUrl = null;
+    let capturedStreamHeaders = {};
     let capturedIsMaster = false;
     const probedStreams = new Set();
 
     let SERVERS = [
-        { id: 1, label: 'Server 1 (VidLink)', domain: 'vidlink.pro' },
+        { id: 1, label: 'Server 1 (Vidfast)', domain: 'vidfast.vc' },
         { id: 2, label: 'Server 2 (VidSrc)', domain: 'vidsrc.sh' },
-        { id: 3, label: 'Server 3 (VidSrc Mirror)', domain: 'vsrc.su' },
-        { id: 4, label: 'Server 4 (SmashyStream)', domain: 'embed.smashystream.com' }
+        { id: 3, label: 'Server 3 (VixSrc)', domain: 'vixsrc.to' },
+        { id: 4, label: 'Server 4 (VixSrc)', domain: 'vixsrc.to' }
     ];
 
-    window.onNativeM3u8Found = async function(m3u8Url) {
+    window.onNativeM3u8Found = async function(m3u8Url, headers) {
         // The player asks for the same playlist repeatedly; only look at each URL once.
         if (probedStreams.has(m3u8Url)) return;
-        probedStreams.add(m3u8Url);
+        const reqHeaders = (headers && typeof headers === 'object') ? headers : {};
 
-        // Same plain request the downloader uses (no custom headers): is this a master playlist?
+        // Direct MP4 streams must not be fetched via res.text() into WebView memory.
+        if (SI.isDirectMp4Url(m3u8Url)) {
+            probedStreams.add(m3u8Url);
+            if (capturedIsMaster) return;
+            capturedStreamUrl = m3u8Url;
+            capturedStreamHeaders = reqHeaders;
+            capturedIsMaster = false;
+            document.getElementById("download-btn").disabled = false;
+            const job = SI.getActiveJob();
+            if (job && job.status === 'expired' && String(job.showId) === String(mediaId)) {
+                showToast("Fresh link ready. Tap Download to resume.");
+            }
+            return;
+        }
+
+        // Forward the exact WebView headers when probing whether this is a master playlist.
         let isMaster = false;
         try {
-            const res = await SI.httpFetch(m3u8Url);
-            isMaster = !!res.ok && (await res.text()).includes('#EXT-X-STREAM-INF');
-        } catch (e) { /* treat as a plain playlist */ }
+            const res = await SI.httpFetch(m3u8Url, { headers: reqHeaders });
+            if (res.ok) {
+                isMaster = (await res.text()).includes('#EXT-X-STREAM-INF');
+                probedStreams.add(m3u8Url);
+            }
+        } catch (e) { /* allow retry if transient network error occurred */ }
 
         // The newest master always wins (it carries the freshest token). A plain playlist
         // is only a fallback while no master has been seen, so the quality list stays complete.
         if (!isMaster && capturedIsMaster) return;
         capturedStreamUrl = m3u8Url;
+        capturedStreamHeaders = reqHeaders;
         capturedIsMaster = isMaster;
         document.getElementById("download-btn").disabled = false;
         const job = SI.getActiveJob();
@@ -331,7 +351,7 @@
     }
 
     window.addEventListener('message', (event) => {
-        if (event.origin !== 'https://vidlink.pro') return;
+        if (event.origin !== 'https://vidfast.vc') return;
         let msg = event.data;
         if (typeof msg === 'string') { try { msg = JSON.parse(msg); } catch (e) { return; } }
         if (!msg || msg.type !== 'PLAYER_EVENT' || !msg.data) return;
@@ -464,13 +484,15 @@
             const data = await res.json();
 
             if (res.ok && data.data && data.data.length > 0) {
-                const fileId = data.data[0].attributes.files?.[0]?.file_id;
+                const forcedRe = /forced/i;
+                const pick = data.data.find(function (d) { const a = d.attributes || {}; const f = a.files && a.files[0]; return f && f.file_id && a.foreign_parts_only !== true && !forcedRe.test((a.release || '') + ' ' + (f.file_name || '')); }) || data.data[0];
+                const fileId = pick.attributes.files?.[0]?.file_id;
                 if (fileId) {
                     const dlRes = await fetch(`${SUBTITLES_PROXY}?file_id=${fileId}`, {
                         headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${SUPABASE_ANON_KEY}` }
                     });
                     const dlData = await dlRes.json();
-                    
+
                     if (dlData.link) {
                         sessionStorage.setItem(cacheKey, dlData.link);
                         window.activeSubtitleUrl = dlData.link;
@@ -518,37 +540,37 @@
         block.style.display = '';
     }
 
-   async function getAvailableQualities(masterUrl) {
-    try {
-        const res = await SI.httpFetch(masterUrl);
-        if (!res.ok) throw new Error('Playlist HTTP ' + res.status);
-        const text = await res.text();
+    async function getAvailableQualities(masterUrl, headers) {
+        try {
+            const res = await SI.httpFetch(masterUrl, { headers: headers || {} });
+            if (!res.ok) throw new Error('Playlist HTTP ' + res.status);
+            const text = await res.text();
 
-        const qualities = [];
-        if (text.includes('#EXT-X-STREAM-INF')) {
-            const lines = text.split(/\r?\n/);
-            for (let i = 0; i < lines.length; i++) {
-                if (lines[i].includes('#EXT-X-STREAM-INF')) {
-                    const resMatch = lines[i].match(/RESOLUTION=(\d+x\d+)/);
-                    const nameMatch = lines[i].match(/NAME="([^"]+)"/);
-                    const bwMatch = lines[i].match(/BANDWIDTH=(\d+)/);
-                    const streamUrl = lines[i + 1] ? lines[i + 1].trim() : '';
+            const qualities = [];
+            if (text.includes('#EXT-X-STREAM-INF')) {
+                const lines = text.split(/\r?\n/);
+                for (let i = 0; i < lines.length; i++) {
+                    if (lines[i].includes('#EXT-X-STREAM-INF')) {
+                        const resMatch = lines[i].match(/RESOLUTION=(\d+x\d+)/);
+                        const nameMatch = lines[i].match(/NAME="([^"]+)"/);
+                        const bwMatch = lines[i].match(/BANDWIDTH=(\d+)/);
+                        const streamUrl = lines[i + 1] ? lines[i + 1].trim() : '';
 
-                    if (streamUrl && !streamUrl.startsWith('#')) {
-                        let label = 'Auto';
-                        if (resMatch) label = resMatch[1].split('x')[1] + 'p';
-                        else if (nameMatch) label = nameMatch[1];
-                        label = SI.safeLabel(label);
-                        qualities.push({ label: label, bandwidthValue: bwMatch ? parseInt(bwMatch[1], 10) : 0, url: SI.resolveUrl(streamUrl, masterUrl) });
+                        if (streamUrl && !streamUrl.startsWith('#')) {
+                            let label = 'Auto';
+                            if (resMatch) label = resMatch[1].split('x')[1] + 'p';
+                            else if (nameMatch) label = nameMatch[1];
+                            label = SI.safeLabel(label);
+                            qualities.push({ label: label, bandwidthValue: bwMatch ? parseInt(bwMatch[1], 10) : 0, url: SI.resolveUrl(streamUrl, masterUrl) });
+                        }
                     }
                 }
             }
-        }
-        const unique = {};
-        qualities.forEach(q => { if (!unique[q.label] || unique[q.label].bandwidthValue < q.bandwidthValue) unique[q.label] = q; });
-        return Object.values(unique).sort((a,b) => b.bandwidthValue - a.bandwidthValue);
-    } catch (e) { return []; }
-}
+            const unique = {};
+            qualities.forEach(q => { if (!unique[q.label] || unique[q.label].bandwidthValue < q.bandwidthValue) unique[q.label] = q; });
+            return Object.values(unique).sort((a,b) => b.bandwidthValue - a.bandwidthValue);
+        } catch (e) { return []; }
+    }
 
     function setupDownloadQualityEngine() {
         const downloadBtn = document.getElementById('download-btn');
@@ -557,10 +579,15 @@
 
         downloadBtn.onclick = async () => {
             if (!capturedStreamUrl) return;
+            if (SI.isDirectMp4Url(capturedStreamUrl)) {
+                showToast("Direct MP4 stream detected. Starting download...");
+                startDownloadJob(capturedStreamUrl, "MP4");
+                return;
+            }
             downloadBtn.disabled = true;
             showToast("Analyzing stream qualities...");
 
-            const qualities = await getAvailableQualities(capturedStreamUrl);
+            const qualities = await getAvailableQualities(capturedStreamUrl, capturedStreamHeaders);
 
             // An expired download for this exact title/episode? Skip the picker and resume it
             // at the same quality with the fresh links the player just produced.
@@ -598,79 +625,83 @@
     }
 
     // DOWNLOAD JOB WITH ABSOLUTE URL RESOLUTION + OFFLINE SUBTITLE SAVER
-async function startDownloadJob(playlistUrl, qualityLabel) {
-    const btn = document.getElementById('download-btn');
-    const statusText = document.getElementById("download-status").firstElementChild;
-    document.getElementById("download-card").style.display = "block";
-    btn.disabled = true;
-    statusText.innerText = "Parsing video chunks...";
+    async function startDownloadJob(playlistUrl, qualityLabel) {
+        const btn = document.getElementById('download-btn');
+        const statusText = document.getElementById("download-status").firstElementChild;
+        document.getElementById("download-card").style.display = "block";
+        btn.disabled = true;
+        statusText.innerText = "Parsing video chunks...";
 
-    try {
-        await SI.ensureMigrated(showToast);
+        try {
+            await SI.ensureMigrated(showToast);
 
-        const safeQuality = SI.sanitizeToken(qualityLabel);
-        const fileName = SI.buildFileName(currentMovie?.title, mediaType, selectedSeason, selectedEpisode, safeQuality);
+            const safeQuality = SI.sanitizeToken(qualityLabel);
+            const isMp4 = SI.isDirectMp4Url(playlistUrl);
+            const fileName = SI.buildFileName(currentMovie?.title, mediaType, selectedSeason, selectedEpisode, safeQuality, isMp4 ? 'mp4' : 'ts');
 
-        const parsed = await SI.resolveAndParseM3U8(playlistUrl);
-        if (!parsed || parsed.links.length === 0) throw new Error('No video segments found');
+            let parsed;
+            if (isMp4) {
+                parsed = { links: [playlistUrl], durations: [] };
+            } else {
+                parsed = await SI.resolveAndParseM3U8(playlistUrl, capturedStreamHeaders);
+                if (!parsed || parsed.links.length === 0) throw new Error('No video segments found');
 
-        // Force absolute URLs for chunk links
-        parsed.links = parsed.links.map(link => {
-            try { return new URL(link, playlistUrl).href; } 
-            catch (e) { return link; }
-        });
+                // Ensure all resolved segment URLs are absolute
+                parsed.links = parsed.links.map(link => SI.resolveUrl(link, playlistUrl));
+            }
 
-        const meta = {
-            showId: mediaId, type: mediaType, title: currentMovie.title,
-            season: selectedSeason, episode: selectedEpisode, poster: currentMovie.poster,
-            fileName: fileName, quality: safeQuality, playlistUrl: playlistUrl
-        };
+            const meta = {
+                showId: mediaId, type: mediaType, title: currentMovie.title,
+                season: selectedSeason, episode: selectedEpisode, poster: currentMovie.poster,
+                fileName: fileName, quality: safeQuality, playlistUrl: playlistUrl,
+                headers: capturedStreamHeaders
+            };
 
-       // Download subtitle file natively if available
-if (window.activeSubtitleUrl && typeof Capacitor !== 'undefined' && Capacitor.Plugins.Filesystem) {
-    try {
-        statusText.innerText = "Saving offline subtitles...";
-        const subRes = await SI.httpFetch(window.activeSubtitleUrl);
-        let subText = await subRes.text();
-        
-        // 🚨 FIX: Convert raw SRT payloads to strict WebVTT format before saving
-        if (!subText.trim().startsWith('WEBVTT')) {
-            subText = "WEBVTT\n\n" + subText.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
-        }
-        
-        await Capacitor.Plugins.Filesystem.writeFile({
-            path: SI.DOWNLOAD_DIR + '/' + fileName + '.vtt',
-            data: subText,
-            directory: 'DATA',
-            encoding: 'utf8'
-        });
-        
-        meta.hasSubtitle = true; 
-    } catch (subErr) {
-        console.warn("Failed to save offline subtitle:", subErr);
-    }
-}
+            // Download subtitle file natively if available
+            if (window.activeSubtitleUrl && typeof Capacitor !== 'undefined' && Capacitor.Plugins.Filesystem) {
+                try {
+                    statusText.innerText = "Saving offline subtitles...";
+                    const subRes = await SI.httpFetch(window.activeSubtitleUrl);
+                    let subText = await subRes.text();
 
-        const active = SI.getActiveJob();
-        const sameTitle = !!(active && active.fileName === fileName);
-        const added = SI.addToQueue(meta, parsed);
+                    // Convert raw SRT payloads to strict WebVTT format before saving
+                    if (!subText.trim().startsWith('WEBVTT')) {
+                        subText = "WEBVTT\n\n" + subText.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
+                    }
 
-        if (!added) {
-            statusText.innerText = 'Already downloading or queued.';
-            showToast('That title is already downloading or waiting in your queue.');
+                    await Capacitor.Plugins.Filesystem.writeFile({
+                        path: SI.DOWNLOAD_DIR + '/' + fileName + '.vtt',
+                        data: subText,
+                        directory: 'DATA',
+                        encoding: 'utf8'
+                    });
+
+                    meta.hasSubtitle = true;
+                } catch (subErr) {
+                    console.warn("Failed to save offline subtitle:", subErr);
+                }
+            }
+
+            const active = SI.getActiveJob();
+            const sameTitle = !!(active && active.fileName === fileName);
+            const added = SI.addToQueue(meta, parsed);
+
+            if (!added) {
+                statusText.innerText = 'Already downloading or queued.';
+                showToast('That title is already downloading or waiting in your queue.');
+                btn.disabled = !capturedStreamUrl;
+                return;
+            }
+
+            if (sameTitle) showToast('Resuming your download…');
+            else if (active || SI.isJobRunning()) showToast(`Added to queue! (${SI.getQueue().length} in line)`);
+
+            processActiveJob();
+        } catch (err) {
+            statusText.innerText = `Error: ${err.message}`;
             btn.disabled = !capturedStreamUrl;
-            return;
         }
-
-        if (sameTitle) showToast('Resuming your download…');
-        else if (active || SI.isJobRunning()) showToast(`Added to queue! (${SI.getQueue().length} in line)`);
-
-        processActiveJob();
-    } catch (err) {
-        statusText.innerText = `Error: ${err.message}`;
-        btn.disabled = !capturedStreamUrl;
     }
-}
 
     async function processActiveJob() {
         const statusText = document.getElementById("download-status").firstElementChild;
@@ -683,7 +714,12 @@ if (window.activeSubtitleUrl && typeof Capacitor !== 'undefined' && Capacitor.Pl
         await SI.processQueue({
             status: (t) => { statusText.innerText = t; },
             progress: (pct, job) => {
-                barFill.style.width = `${pct}%`; percentText.innerText = `${pct}%`;
+                barFill.style.width = `${pct}%`;
+                percentText.innerText = `${pct}%`;
+                if (job.waiting && job.waitingText) {
+                    statusText.innerText = job.waitingText;
+                    return;
+                }
                 const epText = job.episode ? ` (S${job.season} E${job.episode})` : '';
                 statusText.innerText = String(job.showId) !== String(mediaId)
                     ? `Downloading: ${job.title}${epText}...`
@@ -694,7 +730,9 @@ if (window.activeSubtitleUrl && typeof Capacitor !== 'undefined' && Capacitor.Pl
                 showToast("Saved to My Downloads!");
                 setTimeout(() => { card.style.display = "none"; }, 2000);
             },
-            error: (e) => { statusText.innerText = (e && e.refused) ? e.message : `Download paused. Resume in My Downloads.`; }
+            error: (e) => {
+                statusText.innerText = (e && e.message) ? e.message : 'Download paused. Resume in My Downloads.';
+            }
         });
 
         if (!SI.getActiveJob()) {
@@ -720,6 +758,7 @@ if (window.activeSubtitleUrl && typeof Capacitor !== 'undefined' && Capacitor.Pl
 
     function updatePlayerSource() {
         capturedStreamUrl = null;
+        capturedStreamHeaders = {};
         capturedIsMaster = false;
         probedStreams.clear();
         document.getElementById('download-btn').disabled = true;

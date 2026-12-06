@@ -11,25 +11,31 @@ import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
+import android.webkit.CookieManager
+import android.webkit.WebSettings
 import androidx.core.app.NotificationCompat
+import okhttp3.Call
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
-import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 
 /**
- * Native HLS segment downloader.
+ * Native HLS segment and direct MP4 downloader powered by OkHttp.
  *
  * Files in filesDir/StreamIndex:
  *   <name>          stitched video (partial until complete)
@@ -44,11 +50,17 @@ class DownloadService : Service() {
 
     private class JobHandle {
         @Volatile var stopReason: String? = null      // paused | cancelled | superseded | interrupted
-        @Volatile var activeConn: HttpURLConnection? = null
+        @Volatile var activeCall: Call? = null
     }
 
     private class SavedState(
-        val title: String, val referer: String, val total: Int, val next: Int, val bytes: Long
+        val title: String,
+        val referer: String,
+        val headersJson: String,
+        val total: Int,
+        val next: Int,
+        val bytes: Long,
+        val totalBytes: Long = 0L
     )
 
     private var wakeLock: PowerManager.WakeLock? = null
@@ -63,6 +75,16 @@ class DownloadService : Service() {
     @Volatile private var currentFileName: String? = null
     @Volatile private var lastStartId = 0
 
+    private val okHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(25, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(25, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    }
+
     override fun onCreate() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -76,7 +98,7 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> { handleStop(); return START_NOT_STICKY }
-            ACTION_CANCEL -> { handleCancel(intent?.getStringExtra("fileName")); return START_NOT_STICKY }
+            ACTION_CANCEL -> { handleCancel(intent.getStringExtra("fileName")); return START_NOT_STICKY }
         }
 
         lastStartId = startId
@@ -86,11 +108,16 @@ class DownloadService : Service() {
 
         var fileName = intent?.getStringExtra("fileName")?.let { File(it).name }?.takeIf { it.isNotEmpty() }
         var referer = intent?.getStringExtra("referer") ?: ""
+        var headersJson = intent?.getStringExtra("headersJson") ?: ""
 
         if (fileName == null) {
             fileName = readMarker()
             if (fileName != null) {
-                readState(fileName)?.let { title = it.title; referer = it.referer }
+                readState(fileName)?.let {
+                    title = it.title
+                    referer = it.referer
+                    headersJson = it.headersJson
+                }
             }
         }
         if (fileName == null) { shutDown(); return START_NOT_STICKY }
@@ -107,7 +134,7 @@ class DownloadService : Service() {
             }
             acquireLocks()
             removeQueued(downloadDir(), fileName)
-            startNativeDownload(title, fileName, urls, referer)
+            startNativeDownload(title, fileName, urls, referer, headersJson)
         }
         return START_STICKY
     }
@@ -126,7 +153,7 @@ class DownloadService : Service() {
 
     private fun requestStop(job: JobHandle, reason: String) {
         if (reason == "cancelled" || job.stopReason == null) job.stopReason = reason
-        try { job.activeConn?.disconnect() } catch (e: Exception) { }
+        try { job.activeCall?.cancel() } catch (e: Exception) { }
         wakeNetworkWait()
     }
 
@@ -149,7 +176,13 @@ class DownloadService : Service() {
         if (currentThread?.isAlive != true) shutDown()
     }
 
-    private fun startNativeDownload(title: String, fileName: String, urls: List<String>, referer: String) {
+    private fun startNativeDownload(
+        title: String,
+        fileName: String,
+        urls: List<String>,
+        referer: String,
+        headersJson: String
+    ) {
         val previousJob = currentJob
         val previousThread = currentThread
         previousJob?.let { requestStop(it, "superseded") }
@@ -159,106 +192,222 @@ class DownloadService : Service() {
         currentFileName = fileName
         writeMarker(fileName)
         currentThread = thread(start = true, name = "StreamIndexDownload") {
-            runDownload(handle, previousThread, title, fileName, urls, referer)
+            runDownload(handle, previousThread, title, fileName, urls, referer, headersJson)
         }
+    }
+
+    private fun isDirectMp4(fileName: String, urls: List<String>): Boolean {
+        if (fileName.endsWith(".mp4", ignoreCase = true)) return true
+        return urls.size == 1 && urls[0].substringBefore('?').endsWith(".mp4", ignoreCase = true)
     }
 
     // ----------------------------------------------------------------- worker
 
     private fun runDownload(
-        handle: JobHandle, previous: Thread?, title: String,
-        fileName: String, urls: List<String>, referer: String
+        handle: JobHandle,
+        previous: Thread?,
+        title: String,
+        fileName: String,
+        urls: List<String>,
+        referer: String,
+        headersJson: String
     ) {
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_FOREGROUND)
         try { previous?.join() } catch (e: InterruptedException) { }
 
         val dest = File(downloadDir(), fileName)
         val total = urls.size
+        val directMp4 = isDirectMp4(fileName, urls)
 
         var next = 0
         var committed = 0L
+        var knownTotalBytes = 0L
         val saved = readState(fileName)
         if (saved != null && saved.total == total && saved.next in 0..total &&
             dest.exists() && dest.length() >= saved.bytes
         ) {
             next = saved.next
             committed = saved.bytes
+            knownTotalBytes = saved.totalBytes
         } else {
             dest.delete()
             deleteState(fileName)
         }
 
-        fun pctOf(n: Int) = if (total == 0) 0 else (n * 100) / total
+        fun currentPct(): Int = if (directMp4) {
+            if (knownTotalBytes > 0L) ((committed * 100L) / knownTotalBytes).toInt().coerceIn(0, 99) else 0
+        } else {
+            if (total == 0) 0 else (next * 100) / total
+        }
 
         var outcome = "complete"
         var message = ""
         var lastCode = 0
-        var lastBroadcastPct = pctOf(next)
+        var lastBroadcastPct = currentPct()
         var lastBroadcastTime = System.currentTimeMillis()
         var lastNotifyPct = -1
 
-        broadcast(fileName, "progress", pctOf(next))
-        updateNotification(title, if (next > 0) "Resuming… ${pctOf(next)}%" else "Starting download...", pctOf(next))
+        val initialPct = currentPct()
+        val resumed = if (directMp4) committed > 0L else next > 0
+        broadcast(fileName, "progress", initialPct)
+        updateNotification(title, if (resumed) "Resuming… $initialPct%" else "Starting download...", initialPct)
 
         try {
             FileOutputStream(dest, true).use { out ->
                 val channel = out.channel
-                while (next < total) {
-                    if (handle.stopReason != null) break
-                    if (!awaitAllowedNetwork(handle, fileName, title, pctOf(next))) break
 
-                    var success = false
+                if (directMp4) {
+                    var completedDirect = false
                     var retries = 5
-                    while (!success && retries > 0 && handle.stopReason == null) {
-                        if (!awaitAllowedNetwork(handle, fileName, title, pctOf(next))) break
-                        channel.truncate(committed)
+                    var lastSavedBytes = committed
+
+                    while (!completedDirect && retries > 0 && handle.stopReason == null) {
+                        if (!awaitAllowedNetwork(handle, fileName, title, currentPct())) break
+
                         val t0 = System.currentTimeMillis()
                         var err: Exception? = null
                         val code = try {
-                            fetchChunk(handle, urls[next], referer, out)
-                        } catch (e: Exception) { err = e; -1 }
-                        val dt = System.currentTimeMillis() - t0
-                        if (code !in 200..299 && handle.stopReason == null) {
-                            Log.w(TAG, "seg $next failed code=$code err=${err?.javaClass?.simpleName}:${err?.message} took=${dt}ms retries=$retries ${powerDesc()}")
-                        } else if (dt > 8000) {
-                            Log.w(TAG, "seg $next slow ${dt}ms ${powerDesc()}")
-                        }
-                        lastCode = code
-                        when {
-                            code in 200..299 -> success = true
-                            code == 401 || code == 403 -> retries = 0
-                            else -> { retries--; if (retries > 0) sleepChecking(handle, 1000) }
-                        }
-                    }
+                            fetchDirectMp4(
+                                handle = handle,
+                                url = urls[0],
+                                referer = referer,
+                                headersJson = headersJson,
+                                out = out,
+                                resumeFromBytes = committed,
+                                initialTotalBytes = knownTotalBytes
+                            ) { bytesNow, totalNow ->
+                                committed = bytesNow
+                                if (totalNow > 0L) knownTotalBytes = totalNow
 
-                    if (!success) {
-                        if (handle.stopReason == null) {
-                            if (lastCode == 401 || lastCode == 403) {
-                                outcome = "expired"
-                                message = "Link expired. Reopen the title and tap Download to resume."
-                            } else {
-                                outcome = "error"
-                                message = "Network error. Will retry when you reopen the app."
+                                val now = System.currentTimeMillis()
+                                if (committed - lastSavedBytes >= 256 * 1024L) {
+                                    lastSavedBytes = committed
+                                    writeState(fileName, title, referer, headersJson, total, 0, committed, knownTotalBytes)
+                                }
+
+                                val pct = currentPct()
+                                if (pct != lastNotifyPct) {
+                                    lastNotifyPct = pct
+                                    val label = if (knownTotalBytes > 0L) "Downloading… $pct%" else "Downloading… ${committed / (1024 * 1024)} MB"
+                                    updateNotification(title, label, pct)
+                                }
+                                if (pct >= lastBroadcastPct + 1 && now - lastBroadcastTime >= 1000L) {
+                                    lastBroadcastPct = pct
+                                    lastBroadcastTime = now
+                                    broadcast(fileName, "progress", pct)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            err = e
+                            -1
+                        }
+
+                        val dt = System.currentTimeMillis() - t0
+                        lastCode = code
+
+                        when {
+                            code in 200..299 && handle.stopReason == null -> {
+                                out.flush()
+                                committed = dest.length()
+                                if (knownTotalBytes <= 0L) knownTotalBytes = committed
+                                next = total
+                                completedDirect = true
+                                Log.i(TAG, "mp4 complete ${committed / 1024}KB in ${dt}ms")
+                            }
+                            code == -2 -> {
+                                // Network disallowed mid-stream (e.g., Wi-Fi dropped); outer loop will awaitAllowedNetwork
+                                writeState(fileName, title, referer, headersJson, total, 0, committed, knownTotalBytes)
+                            }
+                            code == 416 && committed > 0L -> {
+                                Log.w(TAG, "mp4 HTTP 416 at offset=$committed, restarting from 0")
+                                committed = 0L
+                                knownTotalBytes = 0L
+                                lastSavedBytes = 0L
+                                channel.truncate(0L)
+                            }
+                            code == 401 || code == 403 -> {
+                                Log.w(TAG, "mp4 expired code=$code")
+                                retries = 0
+                            }
+                            handle.stopReason != null -> break
+                            else -> {
+                                Log.w(TAG, "mp4 failed code=$code err=${err?.javaClass?.simpleName}:${err?.message} retries=$retries ${powerDesc()}")
+                                retries--
+                                if (retries > 0) sleepChecking(handle, 1500)
                             }
                         }
-                        break
                     }
 
-                    committed = dest.length()
-                    next++
-                    if (next % 10 == 0) writeState(fileName, title, referer, total, next, committed)
-                    if (next % 20 == 0) Log.i(TAG, "seg $next/$total ok, ${committed / 1024}KB ${powerDesc()}")
-
-                    val pct = pctOf(next)
-                    val now = System.currentTimeMillis()
-                    if (pct != lastNotifyPct) {
-                        lastNotifyPct = pct
-                        updateNotification(title, "Downloading… $pct%", pct)
+                    if (!completedDirect && handle.stopReason == null) {
+                        if (lastCode == 401 || lastCode == 403) {
+                            outcome = "expired"
+                            message = "Link expired. Reopen the title and tap Download to resume."
+                        } else {
+                            outcome = "error"
+                            message = "Network error. Will retry when you reopen the app."
+                        }
                     }
-                    if (next < total && pct >= lastBroadcastPct + 1 && now - lastBroadcastTime >= 1000) {
-                        lastBroadcastPct = pct
-                        lastBroadcastTime = now
-                        broadcast(fileName, "progress", pct)
+                } else {
+                    while (next < total) {
+                        if (handle.stopReason != null) break
+                        if (!awaitAllowedNetwork(handle, fileName, title, currentPct())) break
+
+                        var success = false
+                        var retries = 5
+                        while (!success && retries > 0 && handle.stopReason == null) {
+                            if (!awaitAllowedNetwork(handle, fileName, title, currentPct())) break
+                            channel.truncate(committed)
+                            val t0 = System.currentTimeMillis()
+                            var err: Exception? = null
+                            val code = try {
+                                fetchChunk(handle, urls[next], referer, headersJson, out)
+                            } catch (e: Exception) {
+                                err = e
+                                -1
+                            }
+                            val dt = System.currentTimeMillis() - t0
+                            if (code !in 200..299 && handle.stopReason == null) {
+                                Log.w(TAG, "seg $next failed code=$code err=${err?.javaClass?.simpleName}:${err?.message} took=${dt}ms retries=$retries ${powerDesc()}")
+                            } else if (dt > 8000) {
+                                Log.w(TAG, "seg $next slow ${dt}ms ${powerDesc()}")
+                            }
+                            lastCode = code
+                            when {
+                                code in 200..299 -> success = true
+                                code == 401 || code == 403 -> retries = 0
+                                else -> { retries--; if (retries > 0) sleepChecking(handle, 1000) }
+                            }
+                        }
+
+                        if (!success) {
+                            if (handle.stopReason == null) {
+                                if (lastCode == 401 || lastCode == 403) {
+                                    outcome = "expired"
+                                    message = "Link expired. Reopen the title and tap Download to resume."
+                                } else {
+                                    outcome = "error"
+                                    message = "Network error. Will retry when you reopen the app."
+                                }
+                            }
+                            break
+                        }
+
+                        committed = dest.length()
+                        next++
+                        if (next % 10 == 0) writeState(fileName, title, referer, headersJson, total, next, committed)
+                        if (next % 20 == 0) Log.i(TAG, "seg $next/$total ok, ${committed / 1024}KB ${powerDesc()}")
+
+                        val pct = currentPct()
+                        val now = System.currentTimeMillis()
+                        if (pct != lastNotifyPct) {
+                            lastNotifyPct = pct
+                            updateNotification(title, "Downloading… $pct%", pct)
+                        }
+                        if (next < total && pct >= lastBroadcastPct + 1 && now - lastBroadcastTime >= 1000) {
+                            lastBroadcastPct = pct
+                            lastBroadcastTime = now
+                            broadcast(fileName, "progress", pct)
+                        }
                     }
                 }
             }
@@ -277,12 +426,12 @@ class DownloadService : Service() {
                     deleteJobFiles(fileName, deleteVideo = false)
                 }
                 "cancelled" -> deleteJobFiles(fileName, deleteVideo = true)
-                else -> writeState(fileName, title, referer, total, next, committed)
+                else -> writeState(fileName, title, referer, headersJson, total, next, committed, knownTotalBytes)
             }
 
             if (currentJob !== handle || outcome == "superseded" || outcome == "interrupted") return@synchronized
 
-            val pct = if (outcome == "complete") 100 else pctOf(next)
+            val pct = if (outcome == "complete") 100 else currentPct()
             broadcast(fileName, outcome, pct, message)
 
             if (outcome == "complete" || outcome == "cancelled") {
@@ -290,7 +439,13 @@ class DownloadService : Service() {
                 if (nextItem != null) {
                     if (outcome == "complete") notifyFinished(title)
                     currentJob = null
-                    startNativeDownload(nextItem.title, nextItem.fileName, nextItem.urls, nextItem.referer)
+                    startNativeDownload(
+                        nextItem.title,
+                        nextItem.fileName,
+                        nextItem.urls,
+                        nextItem.referer,
+                        nextItem.headersJson
+                    )
                     return@synchronized
                 }
             }
@@ -310,7 +465,13 @@ class DownloadService : Service() {
         }
     }
 
-    private class QueuedItem(val title: String, val fileName: String, val referer: String, val urls: List<String>)
+    private class QueuedItem(
+        val title: String,
+        val fileName: String,
+        val referer: String,
+        val headersJson: String,
+        val urls: List<String>
+    )
 
     private fun takeNextQueued(): QueuedItem? {
         while (true) {
@@ -318,7 +479,13 @@ class DownloadService : Service() {
             val name = File(e.optString("fileName")).name
             val urls = if (name.isNotEmpty()) readChunkFile(name) else emptyList()
             if (urls.isNotEmpty()) {
-                return QueuedItem(e.optString("title", getString(R.string.app_name)), name, e.optString("referer"), urls)
+                return QueuedItem(
+                    e.optString("title", getString(R.string.app_name)),
+                    name,
+                    e.optString("referer"),
+                    e.optString("headersJson"),
+                    urls
+                )
             }
         }
     }
@@ -331,55 +498,317 @@ class DownloadService : Service() {
         )
     }
 
-    private fun fetchChunk(handle: JobHandle, url: String, referer: String, out: OutputStream): Int {
+    // --------------------------------------------------- OkHttp + Headers/Cookies
+
+    private fun buildRequest(
+        currentUrl: String,
+        initialUrl: String,
+        referer: String,
+        headersJson: String,
+        resumeFromBytes: Long = 0L
+    ): Request {
+        val parsedHeaders = try {
+            if (headersJson.isNotBlank()) JSONObject(headersJson) else null
+        } catch (e: Exception) { null }
+
+        val defaultUa = try {
+            WebSettings.getDefaultUserAgent(this)
+        } catch (e: Exception) {
+            DEFAULT_USER_AGENT
+        }
+
+        val builder = Request.Builder()
+            .url(currentUrl)
+            .header("Connection", "keep-alive")
+            .header("Accept-Encoding", "identity")
+
+        val presentLowerKeys = mutableSetOf<String>()
+        var capturedCookie: String? = null
+
+        if (parsedHeaders != null) {
+            val keys = parsedHeaders.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = parsedHeaders.optString(key, "")
+                if (value.isBlank()) continue
+                val lower = key.lowercase()
+                when (lower) {
+                    "host", "connection", "content-length", "accept-encoding", "range" -> Unit
+                    "cookie" -> capturedCookie = value
+                    else -> {
+                        presentLowerKeys.add(lower)
+                        builder.header(key, value)
+                    }
+                }
+            }
+        }
+
+        // Apply browser-like Sec-Fetch-* / Sec-Ch-Ua-* headers if not already supplied
+        for ((key, value) in BROWSER_HEADERS) {
+            if (key.lowercase() !in presentLowerKeys) {
+                builder.header(key, value)
+            }
+        }
+
+        if ("user-agent" !in presentLowerKeys) {
+            builder.header("User-Agent", defaultUa)
+        }
+        if ("referer" !in presentLowerKeys && referer.isNotEmpty()) {
+            builder.header("Referer", referer)
+        }
+        if ("origin" !in presentLowerKeys && referer.isNotEmpty()) {
+            val origin = extractOrigin(referer)
+            if (origin.isNotEmpty()) {
+                builder.header("Origin", origin)
+            }
+        }
+        if ("accept" !in presentLowerKeys) {
+            builder.header("Accept", "*/*")
+        }
+
+        // Merge live WebView CookieManager cookies with same-host captured cookies
+        val liveCookie = try {
+            CookieManager.getInstance().getCookie(currentUrl)
+        } catch (e: Exception) { null }
+
+        val sameInitialHost = try {
+            URL(currentUrl).host.equals(URL(initialUrl).host, ignoreCase = true)
+        } catch (e: Exception) { true }
+
+        val cookieToSend = mergeCookies(
+            capturedCookie = if (sameInitialHost) capturedCookie else null,
+            liveCookie = liveCookie
+        )
+        if (!cookieToSend.isNullOrBlank()) {
+            builder.header("Cookie", cookieToSend)
+        }
+
+        if (resumeFromBytes > 0L) {
+            builder.header("Range", "bytes=$resumeFromBytes-")
+        }
+
+        return builder.build()
+    }
+
+    private fun mergeCookies(capturedCookie: String?, liveCookie: String?): String? {
+        if (capturedCookie.isNullOrBlank() && liveCookie.isNullOrBlank()) return null
+        if (capturedCookie.isNullOrBlank()) return liveCookie
+        if (liveCookie.isNullOrBlank()) return capturedCookie
+
+        val merged = linkedMapOf<String, String>()
+        for (source in listOf(capturedCookie, liveCookie)) {
+            source.split(";")
+                .map { it.trim() }
+                .filter { it.contains("=") }
+                .forEach { pair ->
+                    val name = pair.substringBefore("=").trim()
+                    val value = pair.substringAfter("=").trim()
+                    if (name.isNotEmpty()) {
+                        merged[name] = value
+                    }
+                }
+        }
+        return merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
+    }
+
+    private fun syncResponseCookies(url: String, response: Response) {
+        val setCookies = response.headers("Set-Cookie")
+        if (setCookies.isEmpty()) return
+        try {
+            val cm = CookieManager.getInstance()
+            for (cookie in setCookies) {
+                cm.setCookie(url, cookie)
+            }
+            cm.flush()
+        } catch (e: Exception) { }
+    }
+
+    private fun extractOrigin(referer: String): String {
+        return try {
+            val uri = Uri.parse(referer)
+            val scheme = uri.scheme ?: return ""
+            val host = uri.host ?: return ""
+            val port = uri.port
+            if (port != -1) "$scheme://$host:$port" else "$scheme://$host"
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    private fun fetchDirectMp4(
+        handle: JobHandle,
+        url: String,
+        referer: String,
+        headersJson: String,
+        out: FileOutputStream,
+        resumeFromBytes: Long,
+        initialTotalBytes: Long,
+        onProgress: (committedBytes: Long, totalBytes: Long) -> Unit
+    ): Int {
         var currentUrl = url
         var redirects = 0
+        out.channel.truncate(resumeFromBytes)
+
         while (true) {
-            if (handle.stopReason != null) return -1 
+            if (handle.stopReason != null) return -1
 
-            val conn = URL(currentUrl).openConnection() as HttpURLConnection
-            handle.activeConn = conn
+            val request = buildRequest(
+                currentUrl = currentUrl,
+                initialUrl = url,
+                referer = referer,
+                headersJson = headersJson,
+                resumeFromBytes = resumeFromBytes
+            )
+            val call = okHttpClient.newCall(request)
+            handle.activeCall = call
+
             try {
-                conn.connectTimeout = 25000
-                conn.readTimeout = 25000
-                conn.instanceFollowRedirects = true
-                conn.setRequestProperty("Connection", "keep-alive")
-                conn.setRequestProperty("Accept-Encoding", "identity")
-                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10; Mobile)")
-                if (referer.isNotEmpty()) conn.setRequestProperty("Referer", referer)
+                call.execute().use { response ->
+                    syncResponseCookies(currentUrl, response)
+                    val code = response.code
 
-                val code = conn.responseCode
-                if (code in 300..399) {
-                    val loc = conn.getHeaderField("Location")
-                    conn.disconnect()
-                    if (!loc.isNullOrEmpty() && redirects < 5) {
-                        currentUrl = URL(URL(currentUrl), loc).toString()
-                        redirects++
-                        continue
-                    }
-                    return code
-                }
-                if (code in 200..299) {
-                    conn.inputStream.use { input ->
-                        val buffer = ByteArray(64 * 1024)
-                        var bytes = input.read(buffer)
-                        while (bytes >= 0) {
-                            if (handle.stopReason != null) return -1 
-                            out.write(buffer, 0, bytes)
-                            bytes = input.read(buffer)
+                    if (code in 300..399) {
+                        val loc = response.header("Location")
+                        if (!loc.isNullOrEmpty() && redirects < 5) {
+                            currentUrl = URL(URL(currentUrl), loc).toString()
+                            redirects++
+                            return@use
                         }
+                        return code
+                    }
+
+                    if (code in 200..299) {
+                        val body = response.body ?: return -1
+                        var currentBytes = resumeFromBytes
+                        val totalBytes: Long
+
+                        if (code == 206) {
+                            val contentRange = response.header("Content-Range") ?: ""
+                            val parsedTotal = contentRange.substringAfter('/', "").trim().toLongOrNull() ?: -1L
+                            val contentLen = body.contentLength()
+                            totalBytes = when {
+                                parsedTotal > 0L -> parsedTotal
+                                contentLen > 0L -> resumeFromBytes + contentLen
+                                else -> initialTotalBytes
+                            }
+                        } else {
+                            // Server ignored Range and sent full stream from byte 0
+                            if (resumeFromBytes > 0L) {
+                                out.flush()
+                                out.channel.truncate(0L)
+                                currentBytes = 0L
+                            }
+                            val contentLen = body.contentLength()
+                            totalBytes = if (contentLen > 0L) contentLen else initialTotalBytes
+                        }
+
+                        onProgress(currentBytes, totalBytes)
+
+                        var sinceNetCheck = 0L
+                        body.byteStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            var bytes = input.read(buffer)
+                            while (bytes >= 0) {
+                                if (handle.stopReason != null) return -1
+                                out.write(buffer, 0, bytes)
+                                currentBytes += bytes
+                                sinceNetCheck += bytes
+                                onProgress(currentBytes, totalBytes)
+
+                                if (sinceNetCheck >= 256 * 1024L) {
+                                    sinceNetCheck = 0L
+                                    if (!networkAllowed()) {
+                                        out.flush()
+                                        return -2
+                                    }
+                                }
+                                bytes = input.read(buffer)
+                            }
+                        }
+                        out.flush()
+                        return code
+                    }
+
+                    if (code == 401 || code == 403) {
+                        val errSnippet = try {
+                            response.body?.string()?.take(200) ?: ""
+                        } catch (e: Exception) { "" }
+                        Log.w(TAG, "HTTP $code for $currentUrl body=$errSnippet")
                     }
                     return code
                 }
-                conn.disconnect()
-                return code
             } finally {
-                handle.activeConn = null
+                handle.activeCall = null
             }
         }
     }
 
-    // ------------------------------------------------------------ Network Checks
+    private fun fetchChunk(
+        handle: JobHandle,
+        url: String,
+        referer: String,
+        headersJson: String,
+        out: OutputStream
+    ): Int {
+        var currentUrl = url
+        var redirects = 0
+
+        while (true) {
+            if (handle.stopReason != null) return -1
+
+            val request = buildRequest(
+                currentUrl = currentUrl,
+                initialUrl = url,
+                referer = referer,
+                headersJson = headersJson
+            )
+            val call = okHttpClient.newCall(request)
+            handle.activeCall = call
+
+            try {
+                call.execute().use { response ->
+                    syncResponseCookies(currentUrl, response)
+                    val code = response.code
+
+                    if (code in 300..399) {
+                        val loc = response.header("Location")
+                        if (!loc.isNullOrEmpty() && redirects < 5) {
+                            currentUrl = URL(URL(currentUrl), loc).toString()
+                            redirects++
+                            return@use
+                        }
+                        return code
+                    }
+
+                    if (code in 200..299) {
+                        val body = response.body ?: return -1
+                        body.byteStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            var bytes = input.read(buffer)
+                            while (bytes >= 0) {
+                                if (handle.stopReason != null) return -1
+                                out.write(buffer, 0, bytes)
+                                bytes = input.read(buffer)
+                            }
+                        }
+                        return code
+                    }
+
+                    if (code == 401 || code == 403) {
+                        val errSnippet = try {
+                            response.body?.string()?.take(200) ?: ""
+                        } catch (e: Exception) { "" }
+                        Log.w(TAG, "HTTP $code for $currentUrl body=$errSnippet")
+                    }
+                    return code
+                }
+            } finally {
+                handle.activeCall = null
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ NetworkChecks
 
     private fun networkAllowed(): Boolean {
         val prefs = getSharedPreferences("streamindex_prefs", Context.MODE_PRIVATE)
@@ -469,11 +898,25 @@ class DownloadService : Service() {
     private fun chunkFile(name: String) = File(downloadDir(), "$name.chunks")
     private fun markerFile() = File(downloadDir(), "active.job")
 
-    private fun writeState(name: String, title: String, referer: String, total: Int, next: Int, bytes: Long) {
+    private fun writeState(
+        name: String,
+        title: String,
+        referer: String,
+        headersJson: String,
+        total: Int,
+        next: Int,
+        bytes: Long,
+        totalBytes: Long = 0L
+    ) {
         try {
             val json = JSONObject()
-                .put("title", title).put("referer", referer)
-                .put("total", total).put("next", next).put("bytes", bytes)
+                .put("title", title)
+                .put("referer", referer)
+                .put("headersJson", headersJson)
+                .put("total", total)
+                .put("next", next)
+                .put("bytes", bytes)
+                .put("totalBytes", totalBytes)
             atomicWrite(stateFile(name), json.toString())
         } catch (e: Exception) { Log.w(TAG, "writeState failed: ${e.message}") }
     }
@@ -482,7 +925,15 @@ class DownloadService : Service() {
         val f = stateFile(name)
         if (!f.exists()) null else {
             val j = JSONObject(f.readText())
-            SavedState(j.optString("title"), j.optString("referer"), j.getInt("total"), j.getInt("next"), j.getLong("bytes"))
+            SavedState(
+                j.optString("title"),
+                j.optString("referer"),
+                j.optString("headersJson"),
+                j.getInt("total"),
+                j.getInt("next"),
+                j.getLong("bytes"),
+                j.optLong("totalBytes", 0L)
+            )
         }
     } catch (e: Exception) { null }
 
@@ -638,6 +1089,20 @@ class DownloadService : Service() {
         private val MANIFEST_LOCK = Any()
         private val QUEUE_LOCK = Any()
 
+        private const val DEFAULT_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+
+        // Browser-like headers to mimic Chrome/Android WebView
+        private val BROWSER_HEADERS = mapOf(
+            "Sec-Fetch-Dest" to "stream",
+            "Sec-Fetch-Mode" to "cors",
+            "Sec-Fetch-Site" to "same-site",
+            "Accept-Language" to "en-US,en;q=0.9",
+            "Sec-Ch-Ua" to "\"Chromium\";v=\"120\", \"Not A(Brand\";v=\"24\"",
+            "Sec-Ch-Ua-Mobile" to "?0",
+            "Sec-Ch-Ua-Platform" to "\"Android\""
+        )
+
         fun atomicWrite(target: File, text: String) {
             val tmp = File(target.parentFile, target.name + ".tmp")
             tmp.writeText(text)
@@ -654,13 +1119,19 @@ class DownloadService : Service() {
             if (f.exists()) JSONArray(f.readText()) else JSONArray()
         } catch (e: Exception) { JSONArray() }
 
-        fun enqueue(dir: File, fileName: String, title: String, referer: String) {
+        fun enqueue(dir: File, fileName: String, title: String, referer: String, headersJson: String = "") {
             synchronized(QUEUE_LOCK) {
                 val arr = readQueue(dir)
                 for (i in 0 until arr.length()) {
                     if (arr.getJSONObject(i).optString("fileName") == fileName) return
                 }
-                arr.put(JSONObject().put("fileName", fileName).put("title", title).put("referer", referer))
+                arr.put(
+                    JSONObject()
+                        .put("fileName", fileName)
+                        .put("title", title)
+                        .put("referer", referer)
+                        .put("headersJson", headersJson)
+                )
                 atomicWrite(queueFile(dir), arr.toString())
             }
         }

@@ -1,6 +1,6 @@
 /* streamindex-core.js
- * Native Handoff Engine for StreamIndex.
- * Synchronized with MainActivity.kt, DownloadService.kt, and multi-download queueing.
+- Native Handoff Engine for StreamIndex.
+- Synchronized with MainActivity.kt, DownloadService.kt, and multi-download queueing.
  */
 (function () {
     'use strict';
@@ -27,13 +27,13 @@
             Capacitor.isNativePlatform();
     }
 
-    // FIX 1: Explicitly register DownloadServicePlugin so native events bind properly
+    // Explicitly register DownloadServicePlugin so native events bind properly
     const DownloadServicePlugin = (isNative() && window.Capacitor && window.Capacitor.registerPlugin)
         ? window.Capacitor.registerPlugin('DownloadServicePlugin')
         : (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DownloadServicePlugin);
 
     if (DownloadServicePlugin && typeof DownloadServicePlugin.addListener === 'function') {
-        DownloadServicePlugin.addListener('onProgress', function(data) {
+        DownloadServicePlugin.addListener('onProgress', function (data) {
             broadcast('streamindex:native_progress', data);
         });
     }
@@ -55,33 +55,43 @@
         try { window.dispatchEvent(new CustomEvent(eventName, { detail: detail })); } catch (e) { }
     }
 
-   /* ---------- Native Foreground Service Hooks ---------- */
-    function startForegroundService(title, fileName, chunkUrls, referer) {
+    function extractReferer(headers, fallbackUrl) {
+        if (headers && typeof headers === 'object') {
+            if (headers.Referer) return headers.Referer;
+            if (headers.referer) return headers.referer;
+        }
+        try { return new URL(unwrapInterceptorUrl(fallbackUrl)).origin + '/'; } catch (e) { return ''; }
+    }
+
+    /* ---------- Native Foreground Service Hooks ---------- */
+    function startForegroundService(title, fileName, chunkUrls, referer, headers) {
         siTrace('startService', fileName);
         if (DownloadServicePlugin && typeof DownloadServicePlugin.startService === 'function') {
             const wifiOnly = (localStorage.getItem('streamindex_wifi_only') === '1');
+            const cleanHeaders = (headers && typeof headers === 'object') ? headers : {};
             DownloadServicePlugin.startService({
-                title: title || "Downloading Video",
-                fileName: fileName || "",
+                title: title || 'Downloading Video',
+                fileName: fileName || '',
                 chunkUrls: chunkUrls || [],
-                referer: referer || "",
+                referer: referer || extractReferer(cleanHeaders, ''),
+                headersJson: JSON.stringify(cleanHeaders),
                 wifiOnly: wifiOnly
-            }).catch(err => console.warn("Failed to start DownloadService:", err));
+            }).catch(err => console.warn('Failed to start DownloadService:', err));
         }
     }
 
     // Pause: stops the service but keeps the partial file + resume state on disk.
     function stopForegroundService() {
         if (DownloadServicePlugin && typeof DownloadServicePlugin.stopService === 'function') {
-            DownloadServicePlugin.stopService().catch(err => console.warn("Failed to stop:", err));
+            DownloadServicePlugin.stopService().catch(err => console.warn('Failed to stop:', err));
         }
     }
 
     // Cancel: stops the service and deletes the partial file + resume state natively.
     async function cancelForegroundService(fileName) {
         if (DownloadServicePlugin && typeof DownloadServicePlugin.cancelService === 'function') {
-            try { await DownloadServicePlugin.cancelService({ fileName: fileName || "" }); }
-            catch (err) { console.warn("Failed to cancel:", err); }
+            try { await DownloadServicePlugin.cancelService({ fileName: fileName || '' }); }
+            catch (err) { console.warn('Failed to cancel:', err); }
         }
     }
 
@@ -91,10 +101,14 @@
         if (!DownloadServicePlugin || typeof DownloadServicePlugin.enqueueService !== 'function') return;
         const links = parsed && parsed.links;
         if (!links || links.length === 0) return;
-        let referer = '';
-        try { referer = new URL(unwrapInterceptorUrl(meta.playlistUrl)).origin + '/'; } catch (e) { }
+        const cleanHeaders = (meta && meta.headers && typeof meta.headers === 'object') ? meta.headers : {};
+        const referer = extractReferer(cleanHeaders, meta.playlistUrl);
         DownloadServicePlugin.enqueueService({
-            title: meta.title || 'Video', fileName: fileName, referer: referer, chunkUrls: links
+            title: meta.title || 'Video',
+            fileName: fileName,
+            referer: referer,
+            headersJson: JSON.stringify(cleanHeaders),
+            chunkUrls: links
         }).then(function () {
             const q = getQueue();
             const item = q.find(function (i) { return i.fileName === fileName; });
@@ -119,10 +133,14 @@
         return s || 'Auto';
     }
 
-    function buildFileName(title, type, season, episode, qualityLabel) {
+    function isDirectMp4Url(u) {
+        try { return String(unwrapInterceptorUrl(u) || '').split('?')[0].toLowerCase().endsWith('.mp4'); } catch (e) { return false; }
+    }
+
+    function buildFileName(title, type, season, episode, qualityLabel, ext) {
         const cleanTitle = String(title || 'Video').replace(/[^a-z0-9]/gi, '_').slice(0, 80) || 'Video';
         const epStr = type === 'tv' ? '_S' + (Number(season) || 1) + 'E' + (Number(episode) || 1) : '';
-        return cleanTitle + epStr + '_' + sanitizeToken(qualityLabel) + '.ts';
+        return cleanTitle + epStr + '_' + sanitizeToken(qualityLabel) + (ext === 'mp4' ? '.mp4' : '.ts');
     }
 
     function el(tag, props, children) {
@@ -175,11 +193,33 @@
 
     async function httpFetch(url, options = {}) {
         const targetUrl = unwrapInterceptorUrl(url);
+        const rawHeaders = options.headers || {};
+        const headers = {};
+        const skipHeaders = new Set(['host', 'connection', 'content-length', 'accept-encoding', 'range']);
+
+        Object.keys(rawHeaders).forEach(function (k) {
+            const val = rawHeaders[k];
+            if (val != null && String(val).trim() !== '' && !skipHeaders.has(k.toLowerCase())) {
+                headers[k] = String(val);
+            }
+        });
+
+        const lowerKeys = Object.keys(headers).map(k => k.toLowerCase());
+        const refKey = Object.keys(headers).find(k => k.toLowerCase() === 'referer');
+        if (refKey && !lowerKeys.includes('origin')) {
+            try {
+                headers['Origin'] = new URL(headers[refKey]).origin;
+            } catch (e) { }
+        }
+        if (!lowerKeys.includes('accept')) {
+            headers['Accept'] = '*/*';
+        }
+
         if (isNative() && Capacitor.Plugins && Capacitor.Plugins.CapacitorHttp) {
             const capRes = await Capacitor.Plugins.CapacitorHttp.request({
                 method: options.method || 'GET',
                 url: targetUrl,
-                headers: options.headers || {}
+                headers: headers
             });
             const status = capRes.status;
             return {
@@ -188,7 +228,7 @@
                 text: async () => typeof capRes.data === 'string' ? capRes.data : JSON.stringify(capRes.data)
             };
         } else {
-            return await fetch(targetUrl, options);
+            return await fetch(targetUrl, Object.assign({}, options, { headers }));
         }
     }
 
@@ -221,7 +261,7 @@
         } catch (e) { }
     }
 
-    // FIX 2: Disk Sync Engine. Reads completed downloads written by Kotlin even if JS was dead when finished.
+    // Disk Sync Engine: reads completed.json written by DownloadService.kt even if JS was dead when finished.
     async function syncCompletedFromNative() {
         if (!isNative() || !Capacitor.Plugins.Filesystem) return;
         try {
@@ -238,13 +278,14 @@
                     const downloads = getDownloads();
                     const queue = getQueue();
 
-                    list.forEach(item => {
+                    for (const item of list) {
                         const fileName = item.fileName;
                         const qItem = queue.find(function (q) { return q.fileName === fileName; });
                         const meta = (activeJob && activeJob.fileName === fileName) ? (activeJob.meta || {}) : ((qItem && qItem.meta) || {});
                         const showId = meta.showId || meta.id || fileName;
 
                         if (!downloads.some(d => d.fileName === fileName)) {
+                            const bytes = (await fileSizeOrNull(fileName)) || 0;
                             downloads.unshift({
                                 id: showId,
                                 showId: showId,
@@ -255,7 +296,7 @@
                                 quality: meta.quality || 'Auto',
                                 fileName: fileName,
                                 hasSubtitle: !!meta.hasSubtitle,
-                                totalBytes: 0,
+                                totalBytes: bytes,
                                 poster: meta.poster || '',
                                 completedAt: item.completedAt || Date.now()
                             });
@@ -263,7 +304,7 @@
                         if (activeJob && activeJob.fileName === fileName) {
                             localStorage.removeItem(JOB_KEY);
                         }
-                    });
+                    }
 
                     const doneNames = list.map(function (i) { return i.fileName; });
                     const remaining = queue.filter(function (q) { return doneNames.indexOf(q.fileName) === -1; });
@@ -294,7 +335,8 @@
 
     function addToQueue(meta, parsed) {
         const queue = getQueue();
-        const fileName = meta.fileName || buildFileName(meta.title, meta.type, meta.season, meta.episode, meta.quality);
+        const ext = isDirectMp4Url(meta && meta.playlistUrl) ? 'mp4' : 'ts';
+        const fileName = meta.fileName || buildFileName(meta.title, meta.type, meta.season, meta.episode, meta.quality, ext);
 
         let activeJob = getActiveJob();
 
@@ -314,6 +356,8 @@
             const fresh = (parsed && parsed.links) || [];
             if (!isJobRunning() && fresh.length > 0) {
                 activeJob.links = fresh;
+                activeJob.headers = (meta && meta.headers) || activeJob.headers || {};
+                activeJob.meta = meta;
                 activeJob.status = 'downloading';
                 saveJob(activeJob);
                 localStorage.removeItem(PAUSE_KEY);
@@ -379,26 +423,33 @@
     }
 
     function parsePlaylist(text, playlistUrl) {
-        const links = [], durations = [];
-        let pending = null;
-        String(text).split(/\r?\n/).forEach(function (raw) {
-            const l = raw.trim();
-            if (!l) return;
-            if (l.indexOf('#EXTINF:') === 0) {
-                const d = parseFloat(l.slice(8));
-                pending = isFinite(d) && d > 0 ? d : null;
-                return;
-            }
-            if (l.charAt(0) === '#') return;
-            links.push(resolveUrl(l, playlistUrl));
-            durations.push(pending);
-            pending = null;
-        });
-        return { links: links, durations: durations };
-    }
+    const links = [], durations = [];
+    let pending = null;
+    let initUrl = null;
+    String(text).split(/\r?\n/).forEach(function (raw) {
+        const l = raw.trim();
+        if (!l) return;
+        if (l.indexOf('#EXT-X-MAP:') === 0) {
+            const m = l.match(/URI="([^"]+)"/);
+            if (m && !initUrl) initUrl = resolveUrl(m[1], playlistUrl);
+            return;
+        }
+        if (l.indexOf('#EXTINF:') === 0) {
+            const d = parseFloat(l.slice(8));
+            pending = isFinite(d) && d > 0 ? d : null;
+            return;
+        }
+        if (l.charAt(0) === '#') return;
+        links.push(resolveUrl(l, playlistUrl));
+        durations.push(pending);
+        pending = null;
+    });
+    if (initUrl) { links.unshift(initUrl); durations.unshift(null); }
+    return { links: links, durations: durations };
+}
 
-    async function resolveAndParseM3U8(playlistUrl) {
-        const res = await httpFetch(playlistUrl);
+    async function resolveAndParseM3U8(playlistUrl, headers = {}) {
+        const res = await httpFetch(playlistUrl, { headers });
         if (!res.ok) throw new Error(`Playlist HTTP ${res.status}`);
         const text = await res.text();
 
@@ -416,7 +467,7 @@
                     }
                 }
             }
-            if (bestUrl) return resolveAndParseM3U8(bestUrl);
+            if (bestUrl) return resolveAndParseM3U8(bestUrl, headers);
         }
         return parsePlaylist(text, playlistUrl);
     }
@@ -437,15 +488,18 @@
         try { await FS.deleteFile({ path: p + '.vtt', directory: 'DATA' }); } catch (e) { }
         try { await FS.deleteFile({ path: p.replace(/\.ts$/i, '.vtt'), directory: 'DATA' }); } catch (e) { }
         try { await FS.deleteFile({ path: p + '.state', directory: 'DATA' }); } catch (e) { }
+        try { await FS.deleteFile({ path: p + '.state.tmp', directory: 'DATA' }); } catch (e) { }
         try { await FS.deleteFile({ path: p + '.chunks', directory: 'DATA' }); } catch (e) { }
     }
 
     async function startJob(meta, parsed, nativeQueued) {
-        const fileName = meta.fileName || buildFileName(meta.title, meta.type, meta.season, meta.episode, meta.quality);
+        const ext = isDirectMp4Url(meta && meta.playlistUrl) ? 'mp4' : 'ts';
+        const fileName = meta.fileName || buildFileName(meta.title, meta.type, meta.season, meta.episode, meta.quality, ext);
         const job = {
             meta: meta, showId: meta.showId || meta.id, title: meta.title || 'Video', type: meta.type || 'movie',
             season: meta.season || null, episode: meta.episode || null, poster: meta.poster || '',
             quality: meta.quality || 'Auto', fileName: fileName, playlistUrl: meta.playlistUrl || '',
+            headers: (meta && meta.headers) || {},
             links: (parsed && parsed.links) ? parsed.links : [], totalChunks: (parsed && parsed.links) ? parsed.links.length : 0,
             downloadedBytes: 0, pct: 0, status: 'downloading', startedAt: Date.now(),
             nativeQueued: !!nativeQueued
@@ -482,16 +536,25 @@
         let heartbeatTimer = setInterval(() => { if (ownsLock(ownerId)) writeLock(ownerId); }, cfg.heartbeatMs);
 
         try {
-            let referer = '';
-            try { referer = new URL(unwrapInterceptorUrl(job.playlistUrl || job.meta.playlistUrl)).origin + '/'; } catch (e) { }
+            const jobHeaders = (job.headers && Object.keys(job.headers).length > 0)
+                ? job.headers
+                : ((job.meta && job.meta.headers) || {});
+            const targetPlaylistUrl = job.playlistUrl || (job.meta && job.meta.playlistUrl) || '';
+            const referer = extractReferer(jobHeaders, targetPlaylistUrl);
 
             // If the segment list is already on the native side (queued natively), use it as is:
             // re-resolving a playlist queued long ago could hit an expired token.
             let startedFromNativeQueue = false;
             if (job.nativeQueued && (!job.links || job.links.length === 0)) {
                 try {
+                    const wifiOnly = (localStorage.getItem('streamindex_wifi_only') === '1');
                     await DownloadServicePlugin.startService({
-                        title: job.title || 'Downloading Video', fileName: job.fileName, referer: referer, chunkUrls: []
+                        title: job.title || 'Downloading Video',
+                        fileName: job.fileName,
+                        referer: referer,
+                        headersJson: JSON.stringify(jobHeaders),
+                        chunkUrls: [],
+                        wifiOnly: wifiOnly
                     });
                     startedFromNativeQueue = true;
                 } catch (err) {
@@ -501,14 +564,20 @@
 
             if (!startedFromNativeQueue) {
                 if (!job.links || job.links.length === 0) {
-                    notifyStatus('Resolving stream…');
-                    const parsed = await resolveAndParseM3U8(job.playlistUrl || job.meta.playlistUrl);
-                    if (!parsed.links || parsed.links.length === 0) throw new Error('No video segments found');
-                    job.links = parsed.links;
-                    job.totalChunks = parsed.links.length;
-                    saveJob(job);
+                    if (isDirectMp4Url(targetPlaylistUrl)) {
+                        job.links = [targetPlaylistUrl];
+                        job.totalChunks = 1;
+                        saveJob(job);
+                    } else {
+                        notifyStatus('Resolving stream…');
+                        const parsed = await resolveAndParseM3U8(targetPlaylistUrl, jobHeaders);
+                        if (!parsed.links || parsed.links.length === 0) throw new Error('No video segments found');
+                        job.links = parsed.links;
+                        job.totalChunks = parsed.links.length;
+                        saveJob(job);
+                    }
                 }
-                startForegroundService(job.title, job.fileName, job.links, referer);
+                startForegroundService(job.title, job.fileName, job.links, referer, jobHeaders);
             }
             notifyStatus('Downloading in Background…');
 
@@ -527,10 +596,9 @@
                     const msg = e.detail;
                     if (!msg || msg.fileName !== job.fileName || finished) return;
 
-                    // Older native builds sent only {done}; newer ones send an explicit status.
                     const status = msg.status || ((msg.done || msg.pct >= 100) ? 'complete' : 'progress');
 
-                   if (status === 'progress') {
+                    if (status === 'progress') {
                         // A trailing progress event after Pause must not flip the UI back to Downloading.
                         if (isPaused()) return;
                         if (!getActiveJob()) return;   // job was cancelled or finished: a late message must not recreate it
@@ -548,7 +616,7 @@
                     if (status === 'complete') {
                         job.status = 'completed';
                         job.pct = 100;
-                        job.downloadedBytes = await fileSizeOrNull(job.fileName) || 0;
+                        job.downloadedBytes = (await fileSizeOrNull(job.fileName)) || 0;
 
                         const downloads = getDownloads();
                         const showId = job.showId || (job.meta && (job.meta.showId || job.meta.id));
@@ -574,7 +642,8 @@
                         notifyDone(job);
                         broadcast('streamindex:done', job);
 
-                        if (getQueue().length === 0) stopForegroundService();
+                        // Do not call stopForegroundService() here: DownloadService.kt automatically
+                        // posts the detached completion notification or starts the next queued item.
                         resolve({ status: 'done' });
                         return;
                     }
@@ -586,8 +655,11 @@
                         job.pct = msg.pct || job.pct || 0;
                         saveJob(job);
                         broadcast('streamindex:statechange', job);
-                        notifyError({ refused: true, expired: true,
-                            message: 'Download link expired. Open this title and tap Download to resume.' });
+                        notifyError({
+                            refused: true,
+                            expired: true,
+                            message: msg.message || 'Download link expired. Open this title and tap Download to resume.'
+                        });
                         resolve({ status: 'expired' });
                         return;
                     }
@@ -602,7 +674,7 @@
                         return;
                     }
 
-                    // paused | cancelled: the job record is handled by pauseActiveJob()/cancelJob()
+                    // paused | cancelled | superseded | interrupted
                     resolve({ status: status });
                 };
 
@@ -723,7 +795,7 @@
     }
 
     const API = {
-        isNative, httpFetch, escapeHtml, sanitizeToken, safeLabel, buildFileName, resolveUrl, resolveAndParseM3U8, el,
+        isNative, isDirectMp4Url, httpFetch, escapeHtml, sanitizeToken, safeLabel, buildFileName, resolveUrl, resolveAndParseM3U8, el,
         getDownloads, saveDownloads, getQueue, saveQueue, addToQueue, processQueue, downloadGroupKey, healDownloads, ensureMigrated,
         isJobRunning, getActiveJob, loadJob: getActiveJob, isPaused, pauseActiveJob, pauseDownload: pauseActiveJob,
         resumeActiveJob, resumeDownload: resumeActiveJob, startJob, runJob, downloadHlsStream: runJob, cancelJob, cancelDownload: cancelJob,
