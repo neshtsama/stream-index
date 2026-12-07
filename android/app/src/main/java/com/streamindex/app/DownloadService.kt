@@ -434,7 +434,8 @@ class DownloadService : Service() {
             val pct = if (outcome == "complete") 100 else currentPct()
             broadcast(fileName, outcome, pct, message)
 
-            if (outcome == "complete" || outcome == "cancelled") {
+                       if (outcome == "complete" || outcome == "cancelled") {
+                if (outcome == "complete") removeQueued(downloadDir(), fileName)
                 val nextItem = takeNextQueued()
                 if (nextItem != null) {
                     if (outcome == "complete") notifyFinished(title)
