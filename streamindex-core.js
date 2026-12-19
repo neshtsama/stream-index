@@ -184,7 +184,7 @@
                 baseObj.searchParams.set('url', resolvedInner);
                 return baseObj.href;
             }
-            return new URL(relativeUrl, baseUrl).href;
+            const resolved = new URL(relativeUrl, baseUrl); if (!resolved.search && /[?&]token=/.test(baseObj.search)) resolved.search = baseObj.search; return resolved.href;
         } catch (e) {
             const baseDir = baseUrl.substring(0, baseUrl.lastIndexOf('/') + 1);
             return baseDir + relativeUrl.replace(/^\//, '');

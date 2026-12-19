@@ -135,7 +135,7 @@ class MainActivity : BridgeActivity() {
 
                     val isHlsManifest = lowerCaseUrl.contains(".m3u8") ||
                         accept.contains("mpegurl", ignoreCase = true) ||
-                        (pathOnly.contains("/pl/") && lowerCaseUrl.contains("token="))
+                        ((pathOnly.contains("/pl/") || pathOnly.contains("/plp/")) && lowerCaseUrl.contains("token="))
 
                     val isDirectMp4 = pathOnly.endsWith(".mp4")
 

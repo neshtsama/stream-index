@@ -744,6 +744,37 @@ class DownloadService : Service() {
         }
     }
 
+    private fun isImageWrapped(b: ByteArray, n: Int): Boolean {
+        if (n < 4) return false
+        val b0 = b[0].toInt() and 0xFF
+        val b1 = b[1].toInt() and 0xFF
+        val b2 = b[2].toInt() and 0xFF
+        val b3 = b[3].toInt() and 0xFF
+        return (b0 == 0xFF && b1 == 0xD8 && b2 == 0xFF) || (b0 == 0x89 && b1 == 0x50 && b2 == 0x4E && b3 == 0x47)
+    }
+
+    private fun isBoxAt(b: ByteArray, i: Int, n: Int): Boolean {
+        if (i + 8 > n) return false
+        val size = ((b[i].toLong() and 0xFF) shl 24) or ((b[i + 1].toLong() and 0xFF) shl 16) or
+            ((b[i + 2].toLong() and 0xFF) shl 8) or (b[i + 3].toLong() and 0xFF)
+        if (size < 8L || size > 64L * 1024 * 1024) return false
+        val t = String(b, i + 4, 4, Charsets.ISO_8859_1)
+        return t == "ftyp" || t == "styp" || t == "moof" || t == "moov"
+    }
+
+    private fun findPayloadStart(b: ByteArray, n: Int): Int {
+        var i = 2
+        while (i + 8 <= n) {
+            if (i + 1316 < n &&
+                b[i] == 0x47.toByte() && b[i + 188] == 0x47.toByte() &&
+                b[i + 376] == 0x47.toByte() && b[i + 564] == 0x47.toByte() && b[i + 752] == 0x47.toByte() && b[i + 940] == 0x47.toByte() && b[i + 1128] == 0x47.toByte() && b[i + 1316] == 0x47.toByte() && b[i + 752] == 0x47.toByte() && b[i + 940] == 0x47.toByte() && b[i + 1128] == 0x47.toByte() && b[i + 1316] == 0x47.toByte()
+            ) return i
+            if (isBoxAt(b, i, n)) return i
+            i++
+        }
+        return -1
+    }
+
     private fun fetchChunk(
         handle: JobHandle,
         url: String,
@@ -786,6 +817,22 @@ class DownloadService : Service() {
                         body.byteStream().use { input ->
                             val buffer = ByteArray(64 * 1024)
                             var bytes = input.read(buffer)
+                            if (bytes > 0 && isImageWrapped(buffer, bytes)) {
+                                val head = ByteArray(4 * 1024 * 1024)
+                                System.arraycopy(buffer, 0, head, 0, bytes)
+                                var have = bytes
+                                while (have < head.size) {
+                                    val n = input.read(head, have, head.size - have)
+                                    if (n < 0) break
+                                    have += n
+                                }
+                                val skip = findPayloadStart(head, have)
+                                if (skip < 0) Log.w(TAG, "wrapper: payload start not found in first $have bytes, writing as is")
+                                else Log.d(TAG, "wrapper: stripped $skip bytes")
+                                val start = if (skip > 0) skip else 0
+                                out.write(head, start, have - start)
+                                bytes = input.read(buffer)
+                            }
                             while (bytes >= 0) {
                                 if (handle.stopReason != null) return -1
                                 out.write(buffer, 0, bytes)
