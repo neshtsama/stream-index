@@ -767,7 +767,7 @@ class DownloadService : Service() {
         while (i + 8 <= n) {
             if (i + 1316 < n &&
                 b[i] == 0x47.toByte() && b[i + 188] == 0x47.toByte() &&
-                b[i + 376] == 0x47.toByte() && b[i + 564] == 0x47.toByte() && b[i + 752] == 0x47.toByte() && b[i + 940] == 0x47.toByte() && b[i + 1128] == 0x47.toByte() && b[i + 1316] == 0x47.toByte() && b[i + 752] == 0x47.toByte() && b[i + 940] == 0x47.toByte() && b[i + 1128] == 0x47.toByte() && b[i + 1316] == 0x47.toByte()
+                b[i + 376] == 0x47.toByte() && b[i + 564] == 0x47.toByte() && b[i + 752] == 0x47.toByte() && b[i + 940] == 0x47.toByte() && b[i + 1128] == 0x47.toByte() && b[i + 1316] == 0x47.toByte()
             ) return i
             if (isBoxAt(b, i, n)) return i
             i++

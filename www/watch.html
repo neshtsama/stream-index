@@ -120,7 +120,7 @@
     <div class="bar-group">
         <span class="source-state"><span class="dot" id="state-dot"></span><span id="state-text">Online</span></span>
         <div class="dropdown-wrap">
-            <button class="pill" id="server-btn" type="button">Server 1 (Vidbar) ▾</button>
+            <button class="pill" id="server-btn" type="button">Mango ▾</button>
             <div class="dropdown-menu" id="server-dropdown"></div>
         </div>
     </div>
@@ -276,11 +276,11 @@
     let capturedIsMaster = false;
     const probedStreams = new Set();
 
-    let SERVERS = [
-        { id: 1, label: 'Server 1 (Vidfast)', domain: 'vidfast.vc' },
-        { id: 2, label: 'Server 2 (VidSrc)', domain: 'vidsrc.sh' },
-        { id: 3, label: 'Server 3 (VixSrc)', domain: 'vixsrc.to' },
-        { id: 4, label: 'Server 4 (VixSrc)', domain: 'vixsrc.to' }
+      let SERVERS = [
+        { id: 1, label: 'Mango', domain: 'vidfast.vc' },
+        { id: 2, label: 'Papaya', domain: 'vidsrc.sh' },
+        { id: 3, label: 'Guava', domain: 'vidfast.pro' },
+        { id: 4, label: 'Pineapple', domain: 'embed.smashystream.com' }
     ];
 
     window.onNativeM3u8Found = async function(m3u8Url, headers) {
@@ -349,20 +349,40 @@
         if (!mediaId) return;
         writeProgress({});
     }
+   
+    function allowedPlayerOrigin(origin) {
+        if (/^https:\/\/vidfast\.[a-z]{2,3}$/.test(origin)) return true;
+        try { return origin === new URL(document.getElementById('movie-iframe').src).origin; } catch (e) { return false; }
+    }
+
+    // vidfast:   { event, currentTime, duration, season, episode }
+    // vidsrc.sh: { player_status, player_progress, player_duration, player_info: { season, episode } }
+    function normalizePlayerEvent(d) {
+        const statusMap = { playing: 'timeupdate', paused: 'pause', completed: 'ended', seeked: 'seeked' };
+        const info = d.player_info || d;
+        return {
+            kind: d.event || statusMap[d.player_status] || '',
+            t: Number(d.currentTime !== undefined ? d.currentTime : d.player_progress),
+            dur: Number(d.duration !== undefined ? d.duration : d.player_duration),
+            season: Number(info.season),
+            episode: Number(info.episode)
+        };
+    }
 
     window.addEventListener('message', (event) => {
-        if (event.origin !== 'https://vidfast.vc') return;
+        if (!allowedPlayerOrigin(event.origin)) return;
         let msg = event.data;
         if (typeof msg === 'string') { try { msg = JSON.parse(msg); } catch (e) { return; } }
         if (!msg || msg.type !== 'PLAYER_EVENT' || !msg.data) return;
-        const kind = msg.data.event;
-        const t = Number(msg.data.currentTime);
-        const d = Number(msg.data.duration);
-        if (!(d > 0) || !(t >= 0)) return;
+        const ev = normalizePlayerEvent(msg.data);
+        if (!(ev.dur > 0) || !(ev.t >= 0)) return;
+        // ignore late events from an episode you already switched away from
+        if (mediaType === 'tv' && ev.season && ev.episode &&
+            (ev.season !== Number(selectedSeason) || ev.episode !== Number(selectedEpisode))) return;
         const now = Date.now();
-        if (kind !== 'pause' && kind !== 'ended' && now - lastProgressWrite < 5000) return;
+        if (ev.kind !== 'pause' && ev.kind !== 'ended' && now - lastProgressWrite < 5000) return;
         lastProgressWrite = now;
-        writeProgress({ pct: Math.max(0, Math.min(100, Math.round((t / d) * 100))), currentTime: Math.floor(t), duration: Math.floor(d) });
+        writeProgress({ pct: Math.max(0, Math.min(100, Math.round((ev.t / ev.dur) * 100))), currentTime: Math.floor(ev.t), duration: Math.floor(ev.dur) });
     });
 
     document.addEventListener('DOMContentLoaded', async () => {
@@ -376,7 +396,7 @@
         if (!mediaId) return;
 
         SI.ensureMigrated(showToast);
-
+;
         if (mediaType === 'tv' && (!selectedSeason || !selectedEpisode)) {
             const allProgress = JSON.parse(localStorage.getItem('streamindex_progress') || '{}');
             let latestTime = 0; let latestS = 1; let latestE = 1;
@@ -756,6 +776,42 @@
         btn.onclick = () => menu.classList.toggle('open');
     }
 
+        function resumeSeconds() {
+        try {
+            const all = JSON.parse(localStorage.getItem(PROGRESS_STORE) || '{}');
+            const e = all && all[progressKey()];
+            if (e && e.currentTime > 10 && e.pct >= 2 && e.pct < 95) return Math.floor(e.currentTime);
+        } catch (err) { }
+        return 0;
+    }
+
+        async function checkVidsrcInfo(domain, serverId) {
+        try {
+            const path = mediaType === 'tv'
+                ? `/info/tv/${mediaId}/${selectedSeason}/${selectedEpisode}.json`
+                : `/info/movie/${mediaId}.json`;
+            const res = await SI.httpFetch(`https://${domain}${path}`);
+            if (activeServerId !== serverId) return;
+            if (res.status === 404) { showToast('Not available on this server. Try another.'); return; }
+            if (!res.ok) return;
+            const j = JSON.parse(await res.text());
+            if (j && j.quality === 'CAM') showToast('This server only has a CAM copy of this title.');
+        } catch (e) { /* the info API is optional, ignore failures */ }
+    }
+
+    // The link format depends on the provider's domain, not on the server number,
+    // so any mirror of a provider works on any server slot.
+    function playerUrl(domain) {
+        const tv = mediaType === 'tv';
+        if (/^vidfast\./i.test(domain)) {
+            return tv ? `https://${domain}/tv/${mediaId}/${selectedSeason}/${selectedEpisode}` : `https://${domain}/movie/${mediaId}`;
+        }
+        if (/smashystream/i.test(domain)) {
+            return tv ? `https://${domain}/playere.php?tmdb=${mediaId}&season=${selectedSeason}&episode=${selectedEpisode}` : `https://${domain}/playere.php?tmdb=${mediaId}`;
+        }
+        return tv ? `https://${domain}/embed/tv/${mediaId}/${selectedSeason}/${selectedEpisode}` : `https://${domain}/embed/movie/${mediaId}`;
+    }
+
     function updatePlayerSource() {
         capturedStreamUrl = null;
         capturedStreamHeaders = {};
@@ -766,19 +822,13 @@
         const iframe = document.getElementById('movie-iframe');
         const s = SERVERS.find(x => x.id === activeServerId) || SERVERS[0];
         const domain = s.domain;
-        const sId = s.id;
+        const supportsStartAt = /^vidfast\./i.test(domain) || domain === 'vidsrc.sh';
+        const resume = supportsStartAt ? resumeSeconds() : 0;
 
-        if (mediaType === 'tv') {
-            if (sId === 1) iframe.src = `https://${domain}/tv/${mediaId}/${selectedSeason}/${selectedEpisode}`;
-            if (sId === 2 || sId === 3) iframe.src = `https://${domain}/embed/tv/${mediaId}/${selectedSeason}/${selectedEpisode}`;
-            if (sId === 4) iframe.src = `https://${domain}/playere.php?tmdb=${mediaId}&season=${selectedSeason}&episode=${selectedEpisode}`;
-        } else {
-            if (sId === 1) iframe.src = `https://${domain}/movie/${mediaId}`;
-            if (sId === 2 || sId === 3) iframe.src = `https://${domain}/embed/movie/${mediaId}`;
-            if (sId === 4) iframe.src = `https://${domain}/playere.php?tmdb=${mediaId}`;
-        }
+        iframe.src = playerUrl(domain) + (resume ? `?startAt=${resume}` : '');
         markWatching();
         autoFetchSubtitles();
+        if (domain === 'vidsrc.sh') checkVidsrcInfo(domain, s.id);
     }
 
     async function loadSeasonEpisodes(sNum) {

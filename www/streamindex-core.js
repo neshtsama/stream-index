@@ -531,7 +531,7 @@
         activeRunnerOwnerId = ownerId;
 
         const lockAcquired = await acquireLock(ownerId, notifyStatus);
-        if (!lockAcquired) { activeRunnerOwnerId = null; return { status: 'busy' }; }
+        if (!lockAcquired) { activeRunnerOwnerId = null; return { status: 'busy' }; } if (isPaused() || !getActiveJob() || getActiveJob().fileName !== job.fileName) { activeRunnerOwnerId = null; if (ownsLock(ownerId)) localStorage.removeItem(LOCK_KEY); return { status: isPaused() ? 'paused' : 'none' }; }
 
         let heartbeatTimer = setInterval(() => { if (ownsLock(ownerId)) writeLock(ownerId); }, cfg.heartbeatMs);
 
@@ -577,7 +577,7 @@
                         saveJob(job);
                     }
                 }
-                startForegroundService(job.title, job.fileName, job.links, referer, jobHeaders);
+                if (isPaused() || !getActiveJob()) { return { status: isPaused() ? 'paused' : 'none' }; } startForegroundService(job.title, job.fileName, job.links, referer, jobHeaders);
             }
             notifyStatus('Downloading in Background…');
 
