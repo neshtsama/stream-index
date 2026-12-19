@@ -180,6 +180,23 @@
         .banned-row span { flex: 1; overflow-wrap: anywhere; }
         .banned-empty { color: var(--text-sub); font-size: 0.8rem; padding: 8px 0; }
         .admin-sec { border-color: rgba(70,211,105,0.2); background: rgba(70,211,105,0.02); }
+        .u-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.08); cursor: pointer; }
+        .u-av { position: relative; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; flex: none; }
+        .u-dot { position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg-card); display: none; }
+        .u-av.online .u-dot { display: block; }
+        .u-name { flex: 1; overflow-wrap: anywhere; font-size: 0.95rem; }
+        .u-tag { font-size: 0.7rem; color: var(--text-sub); margin-left: 6px; }
+        .u-modal { position: fixed; inset: 0; z-index: 3000; background: rgba(0,0,0,0.85); display: none; overflow-y: auto; padding: 16px; }
+        .u-modal.open { display: block; }
+        .u-card { max-width: 560px; margin: 24px auto; background: var(--bg-card); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 18px; }
+        .u-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+        .u-info { font-size: 0.85rem; line-height: 1.7; color: var(--text-sub); }
+        .u-info b { color: var(--text-main); font-weight: 600; }
+        .u-actions { display: flex; gap: 10px; margin: 14px 0; flex-wrap: wrap; }
+        .hg { display: grid; grid-template-columns: 54px repeat(24, 1fr); gap: 2px; align-items: center; font-size: 0.6rem; color: var(--text-sub); margin: 8px 0 14px; }
+        .hg .c { height: 14px; border-radius: 2px; background: rgba(255,255,255,0.06); }
+        .hg .c.on { background: var(--accent); }
+        .hg .hh { text-align: center; }
         .admin-sec h3 { color: #46d369; }
         .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; margin-bottom: 8px; }
         .stat-cell { background: var(--bg-dark); border-radius: 8px; padding: 10px; text-align: center; }
@@ -234,6 +251,12 @@
         body.theme-light .search-input, body.theme-light .settings-input, body.theme-light .auth-field input { background: #f0f2f5; border-color: #ccd0d5; }
         body.theme-light header { background: linear-gradient(to bottom, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0) 100%); }
         body.theme-light header.scrolled { background: var(--bg-card); box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        /* si-admin-light-start */
+        body.theme-light .u-row,
+        body.theme-light .banned-row { border-bottom-color: rgba(0,0,0,0.1); }
+        body.theme-light .u-card { border-color: rgba(0,0,0,0.12); }
+        body.theme-light .hg .c:not(.on) { background: rgba(0,0,0,0.08); }
+        /* si-admin-light-end */
 
         /* MOBILE SCALING ADJUSTMENTS (360dp - 768px) */
         @media (max-width: 600px) { 
@@ -244,7 +267,7 @@
         }
 
         @media (max-width: 768px) { 
-            header { padding: 10px 15px !important; display: flex; justify-content: space-between; align-items: center; padding-top: env(safe-area-inset-top) !important; } 
+            header { padding: calc(max(env(safe-area-inset-top, 0px), var(--android-safe-top, 0px)) + 8px) 15px 10px !important; min-height: calc(var(--nav-height) + max(env(safe-area-inset-top, 0px), var(--android-safe-top, 0px)) + 8px); height: auto !important; display: flex; justify-content: space-between; align-items: center; } 
             header .logo, .navbar-brand { font-size: 1.2rem !important; } 
             .nav-links-desktop { display: none; } 
             
@@ -266,6 +289,13 @@
             .card-meta { font-size: 0.65rem; }
             .card-actions { opacity: 1; } 
         }
+    /* si-browse-fix-start */
+body.is-browsing .filter-bar { margin-top: calc(var(--nav-height) + env(safe-area-inset-top, 0px) + 12px); padding-top: 0.75rem; }
+body.is-browsing #browse-view { padding-top: 1.25rem; }
+@media (max-width: 768px) {
+    header { padding: calc(env(safe-area-inset-top, 0px) + 8px) 15px 10px !important; min-height: calc(var(--nav-height) + env(safe-area-inset-top, 0px) + 8px); height: auto !important; }
+}
+/* si-browse-fix-end */
     </style>
 </head>
 <body>
@@ -489,12 +519,6 @@
             </div>
 
             <div class="settings-section admin-sec">
-                <h3>Online now</h3>
-                <div id="admin-online" class="stat-grid"></div>
-                <div id="admin-online-names"></div>
-            </div>
-
-            <div class="settings-section admin-sec">
                 <h3>Stats</h3>
                 <div id="admin-stats" class="stat-grid"></div>
                 <label>Most-added titles</label>
@@ -529,6 +553,10 @@
             </div>
 
         </div>
+    </div>
+
+    <div id="admin-user-modal" class="u-modal" onclick="if (event.target === this) closeUserDetail()">
+        <div class="u-card" id="admin-user-card"></div>
     </div>
 
     <!-- Settings Slide-in Panel -->
@@ -716,21 +744,55 @@
             };
         }
 
-       const CATEGORIES = [
-            { key: 'trending',  title: 'Trending Now',     path: '/trending/all/week' },
-            { key: 'new',       title: 'New Arrivals',     path: '/movie/now_playing' },
-            { key: 'tv',        title: 'Popular TV Shows', path: '/tv/popular' },
-            { key: 'series',    title: 'Top Rated Series', path: '/tv/top_rated' },
-            { key: 'action',    title: 'Action',           path: '/discover/movie?with_genres=28&sort_by=popularity.desc' },
-            { key: 'anime',     title: 'Anime',            path: '/discover/tv?with_genres=16&with_original_language=ja&sort_by=popularity.desc' },
-            { key: 'animation', title: 'Animation',        path: '/discover/movie?with_genres=16&sort_by=popularity.desc' },
-            { key: 'romance',   title: 'Romance',          path: '/discover/movie?with_genres=10749&sort_by=popularity.desc' },
-            { key: 'kdrama',    title: 'K-Dramas',         path: '/discover/tv?with_original_language=ko&sort_by=popularity.desc' },
-            { key: 'comedy',    title: 'Comedy',           path: '/discover/movie?with_genres=35&sort_by=popularity.desc' },
-            { key: 'scifi',     title: 'Sci-Fi',           path: '/discover/movie?with_genres=878&sort_by=popularity.desc' },
-            { key: 'fantasy',   title: 'Fantasy',          path: '/discover/movie?with_genres=14&sort_by=popularity.desc' },
-            { key: 'thriller',  title: 'Thrillers',        path: '/discover/movie?with_genres=53&sort_by=popularity.desc' },
-            { key: 'horror',    title: 'Horror',           path: '/discover/movie?with_genres=27&sort_by=popularity.desc' }
+        const CATEGORIES = [
+            // Existing 14 rails
+            { key: 'trending',         title: 'Trending Now',          path: '/trending/all/week' },
+            { key: 'new',              title: 'New Arrivals',          path: '/movie/now_playing' },
+            { key: 'popular_movies',   title: 'Popular Movies',        path: '/movie/popular' },
+            { key: 'top_movies',       title: 'Top Rated Movies',      path: '/movie/top_rated' },
+            { key: 'upcoming',         title: 'Upcoming Movies',       path: '/movie/upcoming' },
+            { key: 'tv',               title: 'Popular TV Shows',      path: '/tv/popular' },
+            { key: 'series',           title: 'Top Rated Series',      path: '/tv/top_rated' },
+            { key: 'airing_today',     title: 'Airing Today TV',       path: '/tv/airing_today' },
+            { key: 'on_the_air',       title: 'On The Air TV',         path: '/tv/on_the_air' },
+            { key: 'action',           title: 'Action',                path: '/discover/movie?with_genres=28&sort_by=popularity.desc' },
+            { key: 'adventure',        title: 'Adventure',             path: '/discover/movie?with_genres=12&sort_by=popularity.desc' },
+            { key: 'anime',            title: 'Anime',                 path: '/discover/tv?with_genres=16&with_original_language=ja&sort_by=popularity.desc' },
+            { key: 'animation',        title: 'Animation',             path: '/discover/movie?with_genres=16&sort_by=popularity.desc' },
+            { key: 'comedy',           title: 'Comedy',                path: '/discover/movie?with_genres=35&sort_by=popularity.desc' },
+            { key: 'crime',            title: 'Crime',                 path: '/discover/movie?with_genres=80&sort_by=popularity.desc' },
+            { key: 'documentary',      title: 'Documentary',           path: '/discover/movie?with_genres=99&sort_by=popularity.desc' },
+            { key: 'drama',            title: 'Drama',                 path: '/discover/movie?with_genres=18&sort_by=popularity.desc' },
+            { key: 'family',           title: 'Family',                path: '/discover/movie?with_genres=10751&sort_by=popularity.desc' },
+            { key: 'fantasy',          title: 'Fantasy',               path: '/discover/movie?with_genres=14&sort_by=popularity.desc' },
+            { key: 'history',          title: 'History',               path: '/discover/movie?with_genres=36&sort_by=popularity.desc' },
+            { key: 'horror',           title: 'Horror',                path: '/discover/movie?with_genres=27&sort_by=popularity.desc' },
+            { key: 'kdrama',           title: 'K-Dramas',              path: '/discover/tv?with_original_language=ko&sort_by=popularity.desc' },
+            { key: 'music',            title: 'Music',                 path: '/discover/movie?with_genres=10402&sort_by=popularity.desc' },
+            { key: 'mystery',          title: 'Mystery',               path: '/discover/movie?with_genres=9648&sort_by=popularity.desc' },
+            { key: 'romance',          title: 'Romance',               path: '/discover/movie?with_genres=10749&sort_by=popularity.desc' },
+            { key: 'scifi',            title: 'Sci-Fi',                path: '/discover/movie?with_genres=878&sort_by=popularity.desc' },
+            { key: 'thriller',         title: 'Thrillers',             path: '/discover/movie?with_genres=53&sort_by=popularity.desc' },
+            { key: 'tv_movie',         title: 'TV Movies',             path: '/discover/movie?with_genres=10770&sort_by=popularity.desc' },
+            { key: 'war',              title: 'War',                   path: '/discover/movie?with_genres=10752&sort_by=popularity.desc' },
+            { key: 'western',          title: 'Western',               path: '/discover/movie?with_genres=37&sort_by=popularity.desc' },
+            // Official TMDB TV genres
+            { key: 'tv_action_adv',    title: 'Action & Adventure TV', path: '/discover/tv?with_genres=10759&sort_by=popularity.desc' },
+            { key: 'tv_animation',     title: 'Animation TV',          path: '/discover/tv?with_genres=16&sort_by=popularity.desc' },
+            { key: 'tv_comedy',        title: 'Comedy TV',             path: '/discover/tv?with_genres=35&sort_by=popularity.desc' },
+            { key: 'tv_crime',         title: 'Crime TV',              path: '/discover/tv?with_genres=80&sort_by=popularity.desc' },
+            { key: 'tv_documentary',   title: 'Documentary TV',        path: '/discover/tv?with_genres=99&sort_by=popularity.desc' },
+            { key: 'tv_drama',         title: 'Drama TV',              path: '/discover/tv?with_genres=18&sort_by=popularity.desc' },
+            { key: 'tv_family',        title: 'Family TV',             path: '/discover/tv?with_genres=10751&sort_by=popularity.desc' },
+            { key: 'tv_kids',          title: 'Kids TV',               path: '/discover/tv?with_genres=10762&sort_by=popularity.desc' },
+            { key: 'tv_mystery',       title: 'Mystery TV',            path: '/discover/tv?with_genres=9648&sort_by=popularity.desc' },
+            { key: 'tv_news',          title: 'News TV',               path: '/discover/tv?with_genres=10763&sort_by=popularity.desc' },
+            { key: 'tv_reality',       title: 'Reality TV',            path: '/discover/tv?with_genres=10764&sort_by=popularity.desc' },
+            { key: 'tv_scifi_fantasy', title: 'Sci-Fi & Fantasy TV',   path: '/discover/tv?with_genres=10765&sort_by=popularity.desc' },
+            { key: 'tv_soap',          title: 'Soap TV',               path: '/discover/tv?with_genres=10766&sort_by=popularity.desc' },
+            { key: 'tv_talk',          title: 'Talk Shows',            path: '/discover/tv?with_genres=10767&sort_by=popularity.desc' },
+            { key: 'tv_war_politics',  title: 'War & Politics TV',     path: '/discover/tv?with_genres=10768&sort_by=popularity.desc' },
+            { key: 'tv_western',       title: 'Western TV',            path: '/discover/tv?with_genres=37&sort_by=popularity.desc' }
         ];
 
         const catalogs = {};
@@ -1111,21 +1173,14 @@
         function startOnlinePoll() { stopOnlinePoll(); loadOnline(); onlineTimer = setInterval(loadOnline, 10000); }
         function stopOnlinePoll() { if (onlineTimer) { clearInterval(onlineTimer); onlineTimer = null; } }
         async function loadOnline() {
-            if (document.visibilityState === 'hidden') return;
-            const box = document.getElementById('admin-online'), names = document.getElementById('admin-online-names');
-            if (!box || !names || !supabase) return;
+            if (document.visibilityState === 'hidden' || !supabase) return;
             try {
                 const { data, error } = await supabase.rpc('admin_active_users');
                 if (error || !data) return;
-                box.textContent = ''; names.textContent = '';
-                [['Online', data.total], ['Signed in', data.users], ['Guests', data.guests]].forEach(([k, v]) => {
-                    const c = mk('div', null, 'stat-cell'); c.appendChild(mk('strong', String(v ?? 0))); c.appendChild(mk('small', k)); box.appendChild(c);
-                });
-                const n = Array.isArray(data.usernames) ? data.usernames : [];
-                names.appendChild(mk('div', n.length ? n.join(', ') : 'No signed-in users online.', n.length ? 'banned-row' : 'banned-empty'));
+                const on = new Set(Array.isArray(data.usernames) ? data.usernames : []);
+                document.querySelectorAll('#admin-users .u-av').forEach(a => a.classList.toggle('online', on.has(a.dataset.username)));
             } catch (e) { /* quiet: this refreshes on a timer */ }
         }
-
         // Admin actions: the real permission check lives in the database functions
         // (admin_ban_user / admin_push_alert). Hiding the menu item is cosmetic only.
         async function adminBanUser() {
@@ -1220,7 +1275,7 @@
         }
 
         // ---- Admin dashboard (all authority is enforced by DB functions) ----
-        const APP_VERSION = '1.1.0'; // set to the build number shipped in the app
+        const APP_VERSION = '1.2.1'; // set to the build number shipped in the app
         let currentIsAdmin = false, appSettings = null, usersOffset = 0;
         const mk = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
@@ -1351,33 +1406,129 @@
             t.forEach(x => top.appendChild(mk('div', `${x.title || x.media_id} \u2014 ${x.count}`, 'banned-row')));
         }
 
+        const avatarHue = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
+        function userAvatar(name, online, size) {
+            const a = mk('div', null, 'u-av' + (online ? ' online' : ''));
+            a.dataset.username = name || '';
+            a.style.background = `hsl(${avatarHue(name || '?')}, 45%, 38%)`;
+            if (size) { a.style.width = a.style.height = size + 'px'; a.style.fontSize = (size * 0.42) + 'px'; }
+            a.appendChild(mk('span', ((name || '?').trim().charAt(0) || '?').toUpperCase()));
+            a.appendChild(mk('i', null, 'u-dot'));
+            return a;
+        }
+
         async function loadUsers(reset) {
             const list = document.getElementById('admin-users');
             if (reset) { usersOffset = 0; list.textContent = ''; }
             const old = list.querySelector('.more-btn'); if (old) old.remove();
             const q = document.getElementById('admin-user-search').value.trim();
-            const rows = await adminRpc('admin_list_users', { p_search: q, p_limit: 20, p_offset: usersOffset });
+            const rows = await adminRpc('admin_user_overview', { p_search: q, p_limit: 20, p_offset: usersOffset });
             if (!Array.isArray(rows)) return;
             if (reset && !rows.length) list.appendChild(mk('div', 'No users found.', 'banned-empty'));
             rows.forEach(u => {
-                const r = mk('div', null, 'banned-row');
-                r.appendChild(mk('span', `${u.email || '(no email)'} \u00b7 ${u.username || '-'} \u00b7 ${u.role}${u.banned ? ' \u00b7 BANNED' : ''}`));
-                if (!(currentUser && currentUser.id === u.id)) {
-                    const b = mk('button', u.role === 'admin' ? 'Remove admin' : 'Make admin', 'btn btn-secondary');
-                    b.type = 'button';
-                    b.addEventListener('click', () => adminSetRole(u.email, u.role === 'admin' ? 'user' : 'admin'));
-                    r.appendChild(b);
-                    const del = mk('button', 'Delete account', 'btn btn-primary');
-                    del.type = 'button';
-                    del.addEventListener('click', () => adminDeleteUser(u.id, u.email));
-                    r.appendChild(del);
-                }
+                const r = mk('div', null, 'u-row');
+                r.appendChild(userAvatar(u.username, u.online));
+                const nm = mk('div', u.username || '(no username)', 'u-name');
+                if (u.role === 'admin') nm.appendChild(mk('span', 'admin', 'u-tag'));
+                if (u.banned) nm.appendChild(mk('span', 'banned', 'u-tag'));
+                r.appendChild(nm);
+                r.addEventListener('click', () => openUserDetail(u.id));
                 list.appendChild(r);
             });
             usersOffset += rows.length;
             if (rows.length === 20) { const m = mk('button', 'Load more', 'btn btn-secondary more-btn'); m.type = 'button'; m.addEventListener('click', () => loadUsers(false)); list.appendChild(m); }
         }
 
+        const fmtDT = (d) => d ? new Date(d).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
+        const fmtMin = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
+        const fmtT = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+        function closeUserDetail() { document.getElementById('admin-user-modal').classList.remove('open'); }
+
+        function buildActivityGrid(visits) {
+            const days = 14, HOUR = 3600000, now = new Date();
+            const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1)).getTime();
+            const slots = new Array(days * 24).fill(0);
+            visits.forEach(v => {
+                const s = Math.max(new Date(v.s).getTime(), start);
+                let e = new Date(v.e).getTime();
+                if (e <= s) e = s + 60000;
+                for (let t = start + Math.floor((s - start) / HOUR) * HOUR; t < e; t += HOUR) {
+                    const idx = Math.floor((t - start) / HOUR);
+                    if (idx < 0 || idx >= slots.length) continue;
+                    const ov = Math.min(e, t + HOUR) - Math.max(s, t);
+                    if (ov > 0) slots[idx] += ov;
+                }
+            });
+            const g = mk('div', null, 'hg');
+            g.appendChild(mk('div', ''));
+            for (let h = 0; h < 24; h++) g.appendChild(mk('div', h % 3 === 0 ? String(h) : '', 'hh'));
+            for (let di = 0; di < days; di++) {
+                const day = new Date(start + di * 24 * HOUR + 12 * HOUR);
+                g.appendChild(mk('div', day.toLocaleDateString([], { weekday: 'short', day: 'numeric' })));
+                for (let h = 0; h < 24; h++) {
+                    const c = mk('div', null, 'c');
+                    const ms = slots[di * 24 + h];
+                    if (ms > 0) { c.classList.add('on'); c.style.opacity = String(Math.max(0.35, Math.min(1, ms / HOUR))); c.title = Math.round(ms / 60000) + ' min online'; }
+                    g.appendChild(c);
+                }
+            }
+            return g;
+        }
+
+        async function openUserDetail(userId) {
+            const d = await adminRpc('admin_user_detail', { p_user_id: userId });
+            if (!d || typeof d !== 'object') return;
+            const card = document.getElementById('admin-user-card');
+            card.textContent = '';
+
+            const head = mk('div', null, 'u-head');
+            head.appendChild(userAvatar(d.username, d.online, 56));
+            const hn = mk('div');
+            const nameEl = mk('div', d.username || '(no username)', 'u-name');
+            nameEl.style.fontSize = '1.15rem';
+            hn.appendChild(nameEl);
+            hn.appendChild(mk('small', d.online ? 'Online now' : (d.last_seen ? 'Last seen ' + fmtDT(d.last_seen) : 'Never seen online'), 'u-tag'));
+            head.appendChild(hn);
+            card.appendChild(head);
+
+            const info = mk('div', null, 'u-info');
+            [['Email', d.email || '-'], ['Role', d.role + (d.banned ? ' (banned)' : '')], ['Joined', fmtDT(d.created_at)], ['Last sign-in', fmtDT(d.last_sign_in_at)]].forEach(([k, v]) => {
+                const line = mk('div'); line.appendChild(mk('b', k + ': ')); line.appendChild(document.createTextNode(v)); info.appendChild(line);
+            });
+            card.appendChild(info);
+
+            const isSelf = currentUser && currentUser.id === d.id;
+            const acts = mk('div', null, 'u-actions');
+            if (!isSelf) {
+                const role = mk('button', d.role === 'admin' ? 'Remove admin' : 'Make admin', 'btn btn-secondary');
+                role.type = 'button';
+                role.addEventListener('click', async () => { await adminSetRole(d.email, d.role === 'admin' ? 'user' : 'admin'); openUserDetail(d.id); });
+                acts.appendChild(role);
+                const del = mk('button', 'Delete account', 'btn btn-primary');
+                del.type = 'button';
+                del.addEventListener('click', () => adminDeleteUser(d.id, d.email));
+                acts.appendChild(del);
+            }
+            const close = mk('button', 'Close', 'btn btn-secondary');
+            close.type = 'button';
+            close.addEventListener('click', closeUserDetail);
+            acts.appendChild(close);
+            card.appendChild(acts);
+
+            const visits = Array.isArray(d.visits) ? d.visits : [];
+            card.appendChild(mk('label', 'Activity, last 14 days (hours, your local time)'));
+            card.appendChild(buildActivityGrid(visits));
+            card.appendChild(mk('label', 'Recent visits'));
+            if (!visits.length) card.appendChild(mk('div', 'No activity recorded yet. History starts the next time they open the app.', 'banned-empty'));
+            visits.slice(0, 30).forEach(v => {
+                const s = new Date(v.s), e = new Date(v.e);
+                const live = Date.now() - e.getTime() < 120000;
+                card.appendChild(mk('div', s.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ' \u00b7 ' + fmtT(s) + ' \u2192 ' + (live ? 'online now' : fmtT(e)) + ' \u00b7 ' + fmtMin(e - s), 'banned-row'));
+            });
+
+            document.getElementById('admin-user-modal').classList.add('open');
+        }
         async function adminDeleteUser(userId, email) {
             const label = email || userId;
             if (!userId && !email) return;
@@ -1386,6 +1537,7 @@
             const ok = await adminRpc('admin_delete_user', { target_user_id: userId, target_email: email || '' });
             if (ok) {
                 showToast('Account deleted: ' + label);
+                closeUserDetail();
                 loadUsers(true);
                 loadStats();
                 loadAudit();
@@ -1660,38 +1812,163 @@
         }
 
         let viewMode = 'home'; let browseKey = null; let browseList = []; let searchTimer = null;
-        function handleSearch() { const raw = document.getElementById('search-input').value.trim(); clearTimeout(searchTimer); searchTimer = setTimeout(() => { runSearch(raw); }, 350); }
-        async function runSearch(raw) {
+        let searchPage = 0; let searchTotalPages = 1; let searchLoading = false; let currentSearchRaw = ''; let searchResults = []; let searchReqId = 0;
+
+        function updateLoadMoreBtn(hasMore, isLoading) {
+            const btn = document.getElementById('load-more');
+            if (!btn) return;
+            btn.style.display = hasMore ? '' : 'none';
+            btn.disabled = !!isLoading;
+            btn.innerText = isLoading ? 'Loading\u2026' : 'Load more';
+        }
+
+        function handleSearch() {
+            const raw = document.getElementById('search-input').value.trim();
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => { runSearch(raw); }, 350);
+        }
+
+        async function runSearch(raw, append = false) {
             if (!raw && activeGenre === 'all') { backToHome(); return; }
-            viewMode = 'browse'; showBrowse(raw ? `Results for "${raw}"` : 'Browse', []);
-            let results = [];
+            viewMode = 'browse';
+            browseKey = null;
+            if (!append) {
+                currentSearchRaw = raw;
+                searchPage = 0;
+                searchTotalPages = 1;
+                searchResults = [];
+                searchLoading = false;
+                showBrowse(raw ? `Results for "${raw}"` : 'Browse', [], 'Loading\u2026');
+                updateLoadMoreBtn(false, true);
+            }
+            if (searchLoading) return;
+            const reqId = ++searchReqId;
+            searchLoading = true;
+            const nextPage = searchPage + 1;
+            let fresh = [];
             if (raw) {
-                try { const data = await fetchTMDB(`/search/multi?query=${encodeURIComponent(raw)}&include_adult=false`); results = (data.results || []).filter(i => i.media_type !== 'person').map(mapTmdbItem); } 
-                catch (err) { results = movies.filter(m => m.title.toLowerCase().includes(raw.toLowerCase())); }
-            } else { results = movies.slice(); }
-            if (activeGenre !== 'all') results = results.filter(m => m.type === activeGenre);
-            showBrowse(raw ? `Results for "${raw}"` : 'Browse', results, 'Nothing matched.');
+                try {
+                    const data = await fetchTMDB(`/search/multi?query=${encodeURIComponent(raw)}&include_adult=false&page=${nextPage}`);
+                    if (reqId !== searchReqId) return;
+                    searchPage = nextPage;
+                    searchTotalPages = data.total_pages || 1;
+                    fresh = (data.results || []).filter(i => i.media_type !== 'person').map(mapTmdbItem);
+                } catch (err) {
+                    if (reqId !== searchReqId) return;
+                    if (!append) fresh = movies.filter(m => m.title.toLowerCase().includes(raw.toLowerCase()));
+                    searchTotalPages = searchPage;
+                }
+            } else {
+                fresh = movies.slice();
+                searchTotalPages = 1;
+                searchPage = 1;
+            }
+            searchLoading = false;
+            const known = new Set(searchResults.map(m => m.id));
+            const added = fresh.filter(m => !known.has(m.id));
+            searchResults.push(...added);
+            const filtered = activeGenre !== 'all' ? searchResults.filter(m => m.type === activeGenre) : searchResults;
+            const addedFiltered = activeGenre !== 'all' ? added.filter(m => m.type === activeGenre) : added;
+            showBrowse(raw ? `Results for "${raw}"` : 'Browse', filtered, 'Nothing matched.', {
+                resetScroll: !append,
+                appendItems: append ? addedFiltered : null
+            });
+            updateLoadMoreBtn(!!raw && searchPage < searchTotalPages, false);
         }
 
-        function setGenreFilter(type, btn) { activeGenre = type; document.querySelectorAll('.chip').forEach(c => c.classList.remove('active')); btn.classList.add('active'); runSearch(document.getElementById('search-input').value.trim()); }
-        
+        function setGenreFilter(type, btn) {
+            activeGenre = type;
+            document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+            btn.classList.add('active');
+            if (browseKey) {
+                const store = catalogs[browseKey];
+                const cat = catByKey(browseKey);
+                const filtered = activeGenre !== 'all' ? store.items.filter(m => m.type === activeGenre) : store.items;
+                showBrowse(cat ? cat.title : 'Browse', filtered, 'Nothing matched.', { resetScroll: true });
+                updateLoadMoreBtn((store.pagesLoaded || 1) < (store.totalPages || 1), store.loading);
+                return;
+            }
+            runSearch(document.getElementById('search-input').value.trim());
+        }
+
         async function seeAll(key) {
-            viewMode = 'browse'; browseKey = key;
-            const cat = catByKey(key); if (!cat) return;
-            showBrowse(cat.title, catalogs[key].items, 'Loading…');
-            if (catalogs[key].items.length === 0) await loadCategory(key);
-            showBrowse(cat.title, catalogs[key].items, 'Nothing in this category.');
+            viewMode = 'browse';
+            browseKey = key;
+            currentSearchRaw = '';
+            const cat = catByKey(key);
+            if (!cat) return;
+            const store = catalogs[key];
+            showBrowse(cat.title, store.items, 'Loading\u2026', { resetScroll: true });
+            if (store.items.length === 0) {
+                try { await loadCategory(key, 1); } catch (err) { showToast('Could not load titles.'); }
+            }
+            if (browseKey !== key) return;
+            const filtered = activeGenre !== 'all' ? store.items.filter(m => m.type === activeGenre) : store.items;
+            showBrowse(cat.title, filtered, 'Nothing in this category.', { resetScroll: true });
+            updateLoadMoreBtn((store.pagesLoaded || 1) < (store.totalPages || 1), store.loading);
         }
 
-        function showBrowse(title, list, emptyMessage) {
-            viewMode = 'browse'; document.querySelector('.hero-carousel').style.display = 'none'; document.getElementById('rails-container').style.display = 'none'; document.getElementById('continue-section').style.display = 'none'; document.getElementById('browse-view').style.display = '';
-            document.getElementById('browse-title').innerText = title; document.getElementById('browse-count').innerText = list.length ? `${list.length} titles` : '';
-            renderGrid('browse-grid', list, emptyMessage, 'home');
+        async function loadMoreBrowse() {
+            if (browseKey) {
+                const key = browseKey;
+                const store = catalogs[key];
+                if (!store || store.loading) return;
+                const nextPage = (store.pagesLoaded || 1) + 1;
+                if (nextPage > (store.totalPages || 1)) { updateLoadMoreBtn(false, false); return; }
+                updateLoadMoreBtn(true, true);
+                let fresh = [];
+                try { fresh = await loadCategory(key, nextPage); } catch (err) { showToast('Could not load more titles.'); }
+                if (browseKey !== key) return;
+                const cat = catByKey(key);
+                const filtered = activeGenre !== 'all' ? store.items.filter(m => m.type === activeGenre) : store.items;
+                const addedFiltered = activeGenre !== 'all' ? fresh.filter(m => m.type === activeGenre) : fresh;
+                showBrowse(cat ? cat.title : 'Browse', filtered, 'Nothing in this category.', {
+                    resetScroll: false,
+                    appendItems: addedFiltered
+                });
+                updateLoadMoreBtn((store.pagesLoaded || 1) < (store.totalPages || 1), false);
+            } else if (currentSearchRaw) {
+                await runSearch(currentSearchRaw, true);
+            }
+        }
+
+        function showBrowse(title, list, emptyMessage, opts = {}) {
+            const { resetScroll = true, appendItems = null } = opts;
+            viewMode = 'browse';
+            document.body.classList.add('is-browsing');
+            document.querySelector('.hero-carousel').style.display = 'none';
+            document.getElementById('rails-container').style.display = 'none';
+            document.getElementById('continue-section').style.display = 'none';
+            document.getElementById('browse-view').style.display = '';
+            document.getElementById('browse-title').innerText = title;
+            document.getElementById('browse-count').innerText = list.length ? `${list.length} titles` : '';
+            if (Array.isArray(appendItems)) {
+                if (appendItems.length) {
+                    const grid = document.getElementById('browse-grid');
+                    const frag = document.createDocumentFragment();
+                    appendItems.forEach(m => frag.appendChild(buildMovieCard(m, null, 'home')));
+                    grid.appendChild(frag);
+                }
+            } else {
+                renderGrid('browse-grid', list, emptyMessage, 'home');
+            }
+            if (resetScroll) window.scrollTo({ top: 0, behavior: 'auto' });
+        }
+
+        function backToHome() {
+            viewMode = 'home';
+            browseKey = null;
+            currentSearchRaw = '';
+            searchReqId++;
+            searchLoading = false;
+            document.body.classList.remove('is-browsing');
+            document.getElementById('browse-view').style.display = 'none';
+            updateLoadMoreBtn(false, false);
+            document.querySelector('.hero-carousel').style.display = '';
+            document.getElementById('rails-container').style.display = '';
+            renderContinueWatching();
             window.scrollTo({ top: 0, behavior: 'auto' });
         }
-
-        function backToHome() { viewMode = 'home'; document.getElementById('browse-view').style.display = 'none'; document.querySelector('.hero-carousel').style.display = ''; document.getElementById('rails-container').style.display = ''; renderContinueWatching(); window.scrollTo({ top: 0, behavior: 'auto' }); }
-
         function resolveMovie(movieId) { return movies.find(m => String(m.id) === String(movieId)) || currentMovie; }
 
         function addToBookmarks(movieId) {
@@ -1726,6 +2003,13 @@
    <script>
     if (typeof Capacitor !== 'undefined' && Capacitor.Plugins && Capacitor.Plugins.App) {
         Capacitor.Plugins.App.addListener('backButton', ({ canGoBack }) => {
+            // -1. Close Admin user detail modal if open
+            const userModal = document.getElementById('admin-user-modal');
+            if (userModal && userModal.classList.contains('open')) {
+                closeUserDetail();
+                return;
+            }
+
             // 0. Close Admin if open
             const adminView = document.getElementById('admin-view');
             if (adminView && adminView.classList.contains('active')) {
