@@ -78,6 +78,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         resumePrefs = getSharedPreferences("resume_positions", MODE_PRIVATE)
 
         enterImmersiveMode()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         if (savedInstanceState == null) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
