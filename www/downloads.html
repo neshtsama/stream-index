@@ -593,6 +593,11 @@
                     SI.el('div', { class: 'card-info' }, [
                         SI.el('div', { class: 'card-title', text: meta.title || 'Queued Item' }),
                         SI.el('div', { class: 'card-sub', text: epStr }),
+                        ...(index > 0 ? [SI.el('button', {
+                            type: 'button', class: 'card-del', text: 'Move to Top',
+                            style: 'border-color: var(--warn); color: var(--warn);',
+                            onclick: (e) => { e.stopPropagation(); moveToFrontInQueue(item.fileName); }
+                        })] : []),
                         SI.el('button', {
                             type: 'button', class: 'card-del', text: 'Remove from Queue',
                             onclick: (e) => { e.stopPropagation(); removeFromQueue(item.fileName); }
@@ -670,6 +675,15 @@
             });
             grid.appendChild(card);
         });
+    }
+
+    async function moveToFrontInQueue(fileName) {
+        if (!requireGuestGate('reorder download queue')) return;
+        const moved = await SI.moveToFront(fileName);
+        if (moved) {
+            showToast("Moved to front of queue");
+            renderDownloads();
+        }
     }
 
     async function removeFromQueue(fileName) {
@@ -753,7 +767,7 @@
         const statusText = document.getElementById('ad-text');
         const barFill = document.getElementById('ad-fill');
 
-        if (!job || !currentUser) {
+        if (!job) {
             banner.style.display = 'none';
             return;
         }

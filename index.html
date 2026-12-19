@@ -1367,11 +1367,29 @@
                     b.type = 'button';
                     b.addEventListener('click', () => adminSetRole(u.email, u.role === 'admin' ? 'user' : 'admin'));
                     r.appendChild(b);
+                    const del = mk('button', 'Delete account', 'btn btn-primary');
+                    del.type = 'button';
+                    del.addEventListener('click', () => adminDeleteUser(u.id, u.email));
+                    r.appendChild(del);
                 }
                 list.appendChild(r);
             });
             usersOffset += rows.length;
             if (rows.length === 20) { const m = mk('button', 'Load more', 'btn btn-secondary more-btn'); m.type = 'button'; m.addEventListener('click', () => loadUsers(false)); list.appendChild(m); }
+        }
+
+        async function adminDeleteUser(userId, email) {
+            const label = email || userId;
+            if (!userId && !email) return;
+            const typed = prompt('Permanently delete account ' + label + '? This is NOT a ban and cannot be undone.\n\nType DELETE to confirm.');
+            if (typed === null || typed.trim() !== 'DELETE') { showToast('Deletion cancelled.'); return; }
+            const ok = await adminRpc('admin_delete_user', { target_user_id: userId, target_email: email || '' });
+            if (ok) {
+                showToast('Account deleted: ' + label);
+                loadUsers(true);
+                loadStats();
+                loadAudit();
+            }
         }
 
         async function adminSetRole(email, role) {

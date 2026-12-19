@@ -74,6 +74,7 @@ class DownloadService : Service() {
     @Volatile private var currentThread: Thread? = null
     @Volatile private var currentFileName: String? = null
     @Volatile private var lastStartId = 0
+    private val wrapperHeadBuffer = ByteArray(4 * 1024 * 1024)
 
     private val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -818,7 +819,7 @@ class DownloadService : Service() {
                             val buffer = ByteArray(64 * 1024)
                             var bytes = input.read(buffer)
                             if (bytes > 0 && isImageWrapped(buffer, bytes)) {
-                                val head = ByteArray(4 * 1024 * 1024)
+                                val head = wrapperHeadBuffer
                                 System.arraycopy(buffer, 0, head, 0, bytes)
                                 var have = bytes
                                 while (have < head.size) {
@@ -827,10 +828,12 @@ class DownloadService : Service() {
                                     have += n
                                 }
                                 val skip = findPayloadStart(head, have)
-                                if (skip < 0) Log.w(TAG, "wrapper: payload start not found in first $have bytes, writing as is")
-                                else Log.d(TAG, "wrapper: stripped $skip bytes")
-                                val start = if (skip > 0) skip else 0
-                                out.write(head, start, have - start)
+                                if (skip < 0) {
+                                    Log.e(TAG, "wrapper: payload start not found in first $have bytes for $currentUrl")
+                                    throw java.io.IOException("Image wrapper strip failed (payload not found)")
+                                }
+                                Log.d(TAG, "wrapper: stripped $skip bytes")
+                                out.write(head, skip, have - skip)
                                 bytes = input.read(buffer)
                             }
                             while (bytes >= 0) {

@@ -20,6 +20,7 @@
     };
 
     let activeRunnerOwnerId = null;
+    let queuePromise = null;
 
     function isNative() {
         return typeof Capacitor !== 'undefined' &&
@@ -333,6 +334,20 @@
 
     function saveQueue(queue) { localStorage.setItem(QUEUE_KEY, JSON.stringify(queue)); }
 
+    async function moveToFront(fileName) {
+        const q = getQueue();
+        const idx = q.findIndex(function (i) { return i.fileName === fileName; });
+        if (idx <= 0) return false;
+        const [item] = q.splice(idx, 1);
+        q.unshift(item);
+        saveQueue(q);
+        if (DownloadServicePlugin && typeof DownloadServicePlugin.promoteQueued === 'function') {
+            try { await DownloadServicePlugin.promoteQueued({ fileName: fileName }); } catch (e) { }
+        }
+        broadcast('streamindex:statechange', getActiveJob());
+        return true;
+    }
+
     function addToQueue(meta, parsed) {
         const queue = getQueue();
         const ext = isDirectMp4Url(meta && meta.playlistUrl) ? 'mp4' : 'ts';
@@ -369,9 +384,25 @@
         if (queue.some(item => item.fileName === fileName)) return false;
 
         const startsNow = !activeJob && queue.length === 0;
-        queue.push({ meta: meta, parsed: startsNow ? parsed : null, fileName: fileName, addedAt: Date.now() });
+        if (startsNow) {
+            const extNow = isDirectMp4Url(meta && meta.playlistUrl) ? 'mp4' : 'ts';
+            const fnNow = meta.fileName || buildFileName(meta.title, meta.type, meta.season, meta.episode, meta.quality, extNow);
+            const seedJob = {
+                meta: meta, showId: meta.showId || meta.id, title: meta.title || 'Video', type: meta.type || 'movie',
+                season: meta.season || null, episode: meta.episode || null, poster: meta.poster || '',
+                quality: meta.quality || 'Auto', fileName: fnNow, playlistUrl: meta.playlistUrl || '',
+                headers: (meta && meta.headers) || {},
+                links: (parsed && parsed.links) ? parsed.links : [], totalChunks: (parsed && parsed.links) ? parsed.links.length : 0,
+                downloadedBytes: 0, pct: 0, status: 'starting', startedAt: Date.now(), nativeQueued: false
+            };
+            saveJob(seedJob);
+            localStorage.removeItem(PAUSE_KEY);
+            broadcast('streamindex:statechange', seedJob);
+            return true;
+        }
+        queue.push({ meta: meta, parsed: null, fileName: fileName, addedAt: Date.now() });
         saveQueue(queue);
-        if (!startsNow) enqueueNative(meta, parsed, fileName);
+        enqueueNative(meta, parsed, fileName);
         broadcast('streamindex:statechange', getActiveJob());
         return true;
     }
@@ -713,31 +744,42 @@
     }
 
     async function processQueue(callbacks) {
-        await syncCompletedFromNative();
-        if (isPaused()) return;
-        let activeJob = getActiveJob();
-        if (!activeJob) {
-            const queue = getQueue();
-            if (queue.length === 0) return;
-            const nextItem = queue.shift();
-            saveQueue(queue);
-            activeJob = await startJob(nextItem.meta, nextItem.parsed, nextItem.native);
-        }
-        const res = await runJob({
-            status: callbacks?.status, progress: callbacks?.progress, error: callbacks?.error,
-            done: (finishedJob) => {
-                if (typeof callbacks?.done === 'function') callbacks.done(finishedJob);
-                processQueue(callbacks);
-            }
-        });
-        if (res && res.status === 'busy' && !isPaused()) {
-            setTimeout(() => {
-                if (!isJobRunning() && !isPaused() && getActiveJob()) {
-                    localStorage.removeItem(LOCK_KEY);
-                    processQueue(callbacks);
+        if (queuePromise) return queuePromise;
+        queuePromise = (async () => {
+            try {
+                await syncCompletedFromNative();
+                if (isPaused()) return;
+                let activeJob = getActiveJob();
+                if (!activeJob) {
+                    const queue = getQueue();
+                    if (queue.length === 0) return;
+                    const nextItem = queue.shift();
+                    saveQueue(queue);
+                    activeJob = await startJob(nextItem.meta, nextItem.parsed, nextItem.native);
                 }
-            }, 1200);
-        }
+                const res = await runJob({
+                    status: callbacks?.status, progress: callbacks?.progress, error: callbacks?.error,
+                    done: (finishedJob) => {
+                        if (typeof callbacks?.done === 'function') callbacks.done(finishedJob);
+                    }
+                });
+                if (res && res.status === 'done' && !isPaused() && (getActiveJob() || getQueue().length > 0)) {
+                    queuePromise = null;
+                    return processQueue(callbacks);
+                }
+                if (res && res.status === 'busy' && !isPaused()) {
+                    await sleep(1200);
+                    if (!isJobRunning() && !isPaused() && getActiveJob()) {
+                        localStorage.removeItem(LOCK_KEY);
+                        queuePromise = null;
+                        return processQueue(callbacks);
+                    }
+                }
+            } finally {
+                queuePromise = null;
+            }
+        })();
+        return queuePromise;
     }
 
     async function cancelJob() {
@@ -799,7 +841,7 @@
         getDownloads, saveDownloads, getQueue, saveQueue, addToQueue, processQueue, downloadGroupKey, healDownloads, ensureMigrated,
         isJobRunning, getActiveJob, loadJob: getActiveJob, isPaused, pauseActiveJob, pauseDownload: pauseActiveJob,
         resumeActiveJob, resumeDownload: resumeActiveJob, startJob, runJob, downloadHlsStream: runJob, cancelJob, cancelDownload: cancelJob,
-        playOffline, playEpisodeFromList, deleteDownloadFiles, watchOfflineProgress, cancelActiveJob: cancelJob, parsePlaylist,
+        playOffline, playEpisodeFromList, deleteDownloadFiles, watchOfflineProgress, moveToFront, cancelActiveJob: cancelJob, parsePlaylist,
         syncCompletedFromNative, cancelForegroundService, DOWNLOAD_DIR, engineConfig: cfg
     };
     window.SI = API;
